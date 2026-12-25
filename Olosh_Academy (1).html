@@ -1,0 +1,299 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Olosh — অলস</title>
+<meta name="claude:search" content="বইয়ের পাতার ছবি দিলে বিসিএস প্রিলির ধাঁচে MCQ মুখে পড়ে শোনায়, নেগেটিভ মার্কিং ও বিষয়ভিত্তিক হিসাব রাখে। BCS preliminary practice. Voice teacher that quizzes you orally in Bangla from scanned book pages, with a daily streak.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6fb;--card:#fff;--ink:#17233c;--line:#c5d0e3;--pen:#2447b3;--ok:#137a43;--no:#b3261e;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111827;--card:#1b2437;--ink:#e8edf7;--line:#3a4762;--pen:#8fa8ff;--ok:#5fd394;--no:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111827;--card:#1b2437;--ink:#e8edf7;--line:#3a4762;--pen:#8fa8ff;--ok:#5fd394;--no:#ff8a80}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hind Siliguri",sans-serif}
+main{max-width:36rem;margin:auto;padding:1.25rem}
+h1{margin:0;color:var(--pen)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-top:1rem}
+textarea{width:100%;box-sizing:border-box;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:.5rem}
+input,select{font:inherit;color:var(--ink);max-width:100%}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:.5rem 1rem}
+button.go{background:var(--pen);border-color:var(--pen);color:var(--card);font-weight:600;width:100%;margin-top:.8rem}
+button:disabled{cursor:default;opacity:.85}
+.opt{display:block;width:100%;text-align:left;margin-top:.5rem}
+.ok{border:2px solid var(--ok);color:var(--ok)}
+.no{border:2px solid var(--no);color:var(--no)}
+</style>
+<main>
+<h1>Olosh (অলস)</h1><p>BCS · Bank Job · Constitution · GK · Viva Academy</p>
+<div id="streak"></div>
+<div id="time" role="timer"></div>
+<div class="box" id="stats"></div>
+<div class="box">
+<p><label>বিষয় <select id="sub"></select></label></p>
+<p><label>বইয়ের পাতার ছবি (না দিলে বিষয় থেকে প্রশ্ন হবে)<br><input type="file" id="f" accept="image/*" multiple></label></p>
+<p><label>অনুশীলনের ধরন <select id="mode"><option value="mcq">MCQ পরীক্ষা</option><option value="viva">Viva / মুখে উত্তর</option></select></label></p>
+<label>প্রশ্ন সংখ্যা <select id="n"><option>10</option><option selected>20</option><option>30</option></select></label>
+<button class="go" id="go" disabled>পড়া তৈরি করো</button>
+<button class="opt" id="old" hidden>আগের পড়া থেকে ধরুন</button>
+<div id="msg" role="status">প্রস্তুত হচ্ছে…</div>
+</div>
+<div id="quiz"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let sample=null,max=1;
+const today=(o=0)=>new Date(Date.now()+o*864e5).toLocaleDateString('en-CA');
+function load(){try{return JSON.parse(localStorage.getItem('tik'))||{}}catch{return {}}}
+function showStreak(){const s=load();$('streak').textContent=s.last===today()?`আজকের পড়া হয়েছে। টানা ${s.count} দিন।`:s.last===today(-1)?`টানা ${s.count} দিন চলছে। আজকেরটা বাকি।`:'আজ থেকে শুরু করুন।'}
+function done(){const s=load();if(s.last===today())return;const c=s.last===today(-1)?s.count+1:1;try{localStorage.setItem('tik',JSON.stringify({last:today(),count:c}))}catch{}showStreak()}
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+const synth=window.speechSynthesis;
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let bank=get('bcsbank',[]),running=false,t=get('time',{});
+if(t.day!==today())t={day:today(),sec:0};
+function showTime(){$('time').textContent=`আজ পড়েছেন ${Math.floor(t.sec/60)} / ১২০ মিনিট${t.sec>=7200?' — লক্ষ্য পূরণ!':''}`}
+setInterval(()=>{if(!running||document.hidden)return;if(t.day!==today())t={day:today(),sec:0};t.sec++;if(t.sec%5===0)put('time',t);if(t.sec%60===0){showTime();if(t.sec===7200){done()}else if(t.sec%1500===0)$('msg').textContent='অনেকক্ষণ হলো, ৫ মিনিট বিরতি নিন।'}},1000);
+showTime();$('old').hidden=!bank.length;
+$('old').onclick=()=>teach([...bank].sort(()=>Math.random()-.5));
+function speak(t){
+  if(!synth)return;synth.cancel();
+  const u=new SpeechSynthesisUtterance(t);u.lang='bn-BD';u.rate=.9;
+  const v=synth.getVoices().find(v=>v.lang.startsWith('bn'));if(v)u.voice=v;
+  synth.speak(u);
+}
+const CURRICULUM = {
+'BCS প্রিলিমিনারি': {
+'বাংলা ভাষা ও সাহিত্য':['ধ্বনি, বর্ণ, শব্দ, পদ, বাক্য','সন্ধি, সমাস, কারক, বিভক্তি, প্রত্যয়','শুদ্ধ বানান, বাক্যশুদ্ধি, বাগধারা, প্রবাদ','সমার্থক ও বিপরীতার্থক শব্দ','প্রাচীন, মধ্যযুগ ও আধুনিক বাংলা সাহিত্য','কবি-সাহিত্যিক, গ্রন্থ, চরিত্র, সাহিত্য পুরস্কার'],
+'English Language & Literature':['Parts of speech, tense, voice, narration','Subject-verb agreement, modifiers, clauses','Preposition, article, idioms and phrases','Synonyms, antonyms, spelling, correction','文学 periods, major writers and works','Shakespeare, Milton, Wordsworth, Keats, Eliot, Austen'],
+'বাংলাদেশ বিষয়াবলি':['প্রাচীন বাংলার ইতিহাস ও ঐতিহ্য','ভাষা আন্দোলন, ৬ দফা, গণঅভ্যুত্থান, মুক্তিযুদ্ধ','সংবিধান, রাষ্ট্রব্যবস্থা ও প্রশাসন','বাংলাদেশের ভূগোল, নদ-নদী, জলবায়ু','কৃষি, শিল্প, অর্থনীতি, রপ্তানি ও রেমিট্যান্স','জনসংখ্যা, শিক্ষা, স্বাস্থ্য, সংস্কৃতি ও জাতীয় অর্জন'],
+'আন্তর্জাতিক বিষয়াবলি':['বিশ্ব ইতিহাস, যুদ্ধ ও গুরুত্বপূর্ণ চুক্তি','জাতিসংঘ ও এর অঙ্গসংস্থা','বিশ্বব্যাংক, IMF, WTO, ADB','SAARC, ASEAN, EU, OIC, BRICS, G7, G20','দেশ-রাজধানী-মুদ্রা, সীমান্ত ও ভৌগোলিক পরিচিতি','আন্তর্জাতিক আইন, কূটনীতি, নিরাপত্তা ও চলমান বিশ্বঘটনা'],
+'ভূগোল, পরিবেশ ও দুর্যোগ':['বাংলাদেশ ও বিশ্বের ভৌত ভূগোল','মহাদেশ, মহাসাগর, পর্বত, নদী ও মরুভূমি','জলবায়ু পরিবর্তন, জীববৈচিত্র্য ও দূষণ','ঘূর্ণিঝড়, বন্যা, ভূমিকম্প ও দুর্যোগ ব্যবস্থাপনা'],
+'সাধারণ বিজ্ঞান':['পদার্থ, রসায়ন ও জীববিজ্ঞানের মৌলিক ধারণা','মানবদেহ, পুষ্টি, রোগজীবাণু ও স্বাস্থ্য','জেনেটিক্স, পরিবেশ ও জীবপ্রযুক্তি','দৈনন্দিন বিজ্ঞান ও বৈজ্ঞানিক আবিষ্কার'],
+'কম্পিউটার ও তথ্যপ্রযুক্তি':['কম্পিউটার হার্ডওয়্যার ও সফটওয়্যার','অপারেটিং সিস্টেম, নেটওয়ার্ক ও ইন্টারনেট','ডেটাবেজ, প্রোগ্রামিং ও ক্লাউড','সাইবার নিরাপত্তা, AI, ডেটা ও ডিজিটাল বাংলাদেশ'],
+'গাণিতিক যুক্তি':['শতকরা, লাভ-ক্ষতি, সুদ ও অনুপাত','গড়, সময়-কাজ, সময়-দূরত্ব','ল.সা.গু, গ.সা.গু, ভগ্নাংশ ও সরলীকরণ','বীজগণিত, জ্যামিতি, পরিমিতি ও ধারা'],
+'মানসিক দক্ষতা':['সংখ্যা ও বর্ণের ধারা','যুক্তি, সাদৃশ্য ও শ্রেণিবিন্যাস','দিক, সম্পর্ক, বিন্যাস ও কোডিং','স্থানিক বুদ্ধি ও সমস্যা সমাধান'],
+'নৈতিকতা, মূল্যবোধ ও সুশাসন':['নৈতিকতা ও মূল্যবোধ','সুশাসন, স্বচ্ছতা ও জবাবদিহিতা','আইনের শাসন, মানবাধিকার ও সমতা','জনসেবা, দুর্নীতি প্রতিরোধ ও পেশাগত আচরণ']
+},
+'ব্যাংক জব': {
+'Banking Fundamentals':['ব্যাংকের ধারণা, কার্যাবলি ও শ্রেণিবিভাগ','কেন্দ্রীয় ব্যাংক বনাম বাণিজ্যিক ব্যাংক','বাংলাদেশ ব্যাংকের ভূমিকা ও নীতিমালা','Scheduled bank, NBFI ও আর্থিক প্রতিষ্ঠান','Deposit, loan, advance ও credit creation'],
+'বাংলাদেশ ব্যাংক ও মুদ্রানীতি':['মুদ্রানীতি, নীতিসুদ ও CRR/SLR','রেপো, রিভার্স রেপো ও ওপেন মার্কেট অপারেশন','মুদ্রাস্ফীতি, বিনিময় হার ও রিজার্ভ','Monetary Policy Statement ও Financial Stability','বাংলাদেশ ব্যাংকের বিভাগ ও নিয়ন্ত্রক ভূমিকা'],
+'ঋণ, ঝুঁকি ও ক্রেডিট':['ঋণের ধরন, collateral ও credit appraisal','CIB, ঋণ শ্রেণীকরণ ও provisioning','NPL, খেলাপি ঋণ ও recovery','Liquidity, market, operational ও credit risk','KYC, AML/CFT ও customer due diligence'],
+'Foreign Exchange & Trade Finance':['LC, bill of exchange ও documentary credit','Export-import procedure ও INCOTERMS','Remittance, exchange rate ও balance of payments','SWIFT, correspondent banking ও nostro/vostro','Foreign exchange regulation ও compliance'],
+'হিসাববিজ্ঞান ও ফাইন্যান্স':['জার্নাল, লেজার, ট্রায়াল ব্যালান্স','আয়-ব্যয়, সম্পদ-দায় ও balance sheet','Cash flow, depreciation ও financial ratios','Time value of money, NPV ও IRR','বাজেট, কর ও সরকারি অর্থব্যবস্থা'],
+'ব্যাংকিং আইন ও কমপ্লায়েন্স':['Bank Company Act ও Bangladesh Bank Order','Negotiable Instruments Act','অর্থঋণ আদালত আইন ও ঋণ আদায়','মানি লন্ডারিং প্রতিরোধ আইন','Corporate governance, audit ও internal control'],
+'ডিজিটাল ব্যাংকিং ও ফিনটেক':['ইন্টারনেট ও মোবাইল ব্যাংকিং','BEFTN, RTGS, NPSB ও MFS','কার্ড, ATM, POS ও QR payment','ডিজিটাল জালিয়াতি, তথ্য সুরক্ষা ও cyber risk','Fintech, agent banking ও financial inclusion'],
+'ব্যাংক গণিত ও বিশ্লেষণ':['সরল ও চক্রবৃদ্ধি সুদ','অনুপাত, শতকরা, গড় ও মুনাফা','কিস্তি, discount ও annuity','Data interpretation, graph ও table','মানসিক দক্ষতা ও দ্রুত গণনা'],
+'ব্যাংক English & Writing':['Grammar, vocabulary ও comprehension','Translation Bangla-English','Precis, summary ও paragraph','বাংলা ও ইংরেজি focus writing','Formal email, report ও business correspondence']
+},
+'Viva ও Career': {
+'BCS Viva':['নিজের পরিচয়, জেলা ও শিক্ষাজীবন','নিজের বিষয়ের মৌলিক ও গভীর প্রশ্ন','ক্যাডার পছন্দের কারণ ও দায়িত্ব','বাংলাদেশের সংবিধান, প্রশাসন ও সমসাময়িক বিষয়','নৈতিক দ্বিধা, পরিস্থিতিভিত্তিক প্রশ্ন ও মতামত'],
+'Bank Viva':['কেন ব্যাংকে কাজ করতে চান?','বাংলাদেশ ব্যাংক ও ব্যাংকিং খাত','ব্যাংকিং পণ্য, ঋণ, আমানত ও ঝুঁকি','নিজের জেলা, বিশ্ববিদ্যালয় ও বিষয়','গ্রাহকসেবা, সততা ও পরিস্থিতিভিত্তিক প্রশ্ন'],
+'সাধারণ চাকরি ও HR Viva':['নিজের পরিচয় ও career goal','শিক্ষাগত বিষয়ের প্রয়োগ','দলগত কাজ, নেতৃত্ব ও conflict management','HR, administration, communication ও office etiquette','Strength, weakness ও behavioral questions'],
+'বাংলাদেশ সংবিধান — গভীর পাঠ':['প্রস্তাবনা ও রাষ্ট্র পরিচালনার মূলনীতি','মৌলিক অধিকার ও রাষ্ট্র পরিচালনার মূলনীতি','রাষ্ট্রপতি, প্রধানমন্ত্রী, মন্ত্রিসভা ও সংসদ','বিচার বিভাগ, নির্বাচন ও সাংবিধানিক প্রতিষ্ঠান','অনুচ্ছেদভিত্তিক প্রশ্ন, সংশোধনী ও তফসিল'],
+'বাংলাদেশের অর্থনীতি':['GDP, GNI, inflation ও unemployment','জাতীয় বাজেট, রাজস্ব ও ADP','রপ্তানি, আমদানি, রেমিট্যান্স ও বৈদেশিক ঋণ','ব্যাংকিং, পুঁজিবাজার ও আর্থিক অন্তর্ভুক্তি','দারিদ্র্য, SDG, LDC graduation ও উন্নয়ন'],
+'বিশ্ব ও কূটনীতি':['ভূরাজনীতি ও শক্তির ভারসাম্য','জাতিসংঘ, শান্তিরক্ষা ও আন্তর্জাতিক আইন','বাংলাদেশের পররাষ্ট্রনীতি ও প্রতিবেশী সম্পর্ক','বাণিজ্য, জলবায়ু কূটনীতি ও অভিবাসন','চলমান আন্তর্জাতিক ঘটনা: তারিখসহ হালনাগাদ'],
+'সমসাময়িক বাংলাদেশ ও বিশ্ব':['সরকারি নীতি, জাতীয় বাজেট ও অর্থনৈতিক সূচক','নির্বাচন, প্রশাসন, আইন ও গুরুত্বপূর্ণ নিয়োগ','বিশ্ব সংঘাত, নির্বাচন, চুক্তি ও সম্মেলন','বিজ্ঞান-প্রযুক্তি, AI, জলবায়ু ও স্বাস্থ্য','প্রতিটি ঘটনার পটভূমি, প্রভাব ও বাংলাদেশের অবস্থান']
+}
+};
+const SUB={};
+for(const [group,subjects] of Object.entries(CURRICULUM)){
+  const og=document.createElement('optgroup');og.label=group;
+  for(const k of Object.keys(subjects)){SUB[k]=20;const o=el('option',k);o.value=k;og.append(o)}
+  $('sub').append(og);
+}
+const curriculumBox=document.createElement('div');curriculumBox.id='curriculum';curriculumBox.className='box';$('sub').parentElement.parentElement.after(curriculumBox);
+function showCurriculum(){
+  const key=$('sub').value;
+  let group=Object.keys(CURRICULUM).find(g=>CURRICULUM[g][key]);
+  curriculumBox.textContent='';
+  curriculumBox.append(el('strong',`${group} · ${key}`));
+  const ul=document.createElement('ul');
+  for(const topic of (CURRICULUM[group]?.[key]||[]))ul.append(el('li',topic));
+  curriculumBox.append(ul,el('p','এই তালিকা ধরে একেকটি অধ্যায় পড়ুন। পরীক্ষার সিলেবাস/সার্কুলার পরিবর্তিত হলে সংশ্লিষ্ট কর্তৃপক্ষের সর্বশেষ নোটিশ মিলিয়ে নেবেন।'));
+  const refs=document.createElement('div');refs.innerHTML='<hr><b>বিশ্বস্ত রিসোর্স</b><p><a href="https://bpsc.gov.bd/" target="_blank" rel="noopener">BPSC ও সর্বশেষ সিলেবাস</a> · <a href="https://bpsc.portal.gov.bd/sites/default/files/files/bpsc.portal.gov.bd/page/732e9da5_9514_4252_9a33_119f8c000cc5/SYLLABUS%20FOR%20BCS%20%28WRITTEN%29%20EXAMINATION.pdf" target="_blank" rel="noopener">BCS Written Syllabus</a> · <a href="https://bdlaws.minlaw.gov.bd/act-367.html" target="_blank" rel="noopener">বাংলাদেশের সংবিধান (সরকারি আইনভান্ডার)</a></p><p><a href="https://www.bb.org.bd/en/index.php/econdata" target="_blank" rel="noopener">বাংলাদেশ ব্যাংক: অর্থনৈতিক উপাত্ত</a> · <a href="https://www.bb.org.bd/" target="_blank" rel="noopener">বাংলাদেশ ব্যাংক</a> · <a href="https://www.bb.org.bd/mediaroom/circulars/brpd/may072026brpd-110e.pdf" target="_blank" rel="noopener">Bank Officials Foundation Training Guideline</a></p><p><a href="https://data.worldbank.org/country/bangladesh" target="_blank" rel="noopener">World Bank Bangladesh Data</a> · <a href="https://www.imf.org/en/Countries/BGD" target="_blank" rel="noopener">IMF Bangladesh</a> · <a href="https://www.un.org/en/" target="_blank" rel="noopener">United Nations</a></p><small>Current Affairs-এর তথ্য সময়ের সঙ্গে বদলায়। প্রতিটি উত্তরে প্রকাশ/আপডেটের তারিখ এবং উৎস যাচাই করুন।</small>';
+  curriculumBox.append(refs);
+}
+$('sub').onchange=showCurriculum;showCurriculum();
+let stats=get('stats',{});
+function showStats(){
+  const b=$('stats');b.textContent='';b.append(el('strong','আপনার বিষয়ভিত্তিক সঠিক উত্তর'));
+  const rows=Object.entries(stats).sort((x,y)=>x[1][0]/x[1][1]-y[1][0]/y[1][1]);
+  if(!rows.length)b.append(el('div','এখনো কোনো উত্তর দেননি।'));
+  for(const [k,[r,n]] of rows)b.append(el('div',`${k}: ${Math.round(r/n*100)}% (${n}টি প্রশ্ন)`));
+}
+showStats();
+function teach(list){
+  const q=$('quiz');q.textContent='';let i=0,right=0,wrong=0;running=false;list=[...list];
+  const start=el('button','ক্লাস শুরু করো','go');q.append(start);start.onclick=ask;
+  function ask(){
+    running=true;q.textContent='';const item=list[i];
+    const said=`${item.q}। ${item.options.map((o,j)=>['ক','খ','গ','ঘ'][j]+', '+o).join('। ')}`;
+    const box=el('div','','box');box.append(el('strong',`${i+1}. ${item.q}`));
+    const again=el('button','🔊 আবার বলুন','opt');again.onclick=()=>speak(said);
+    const reply=el('p','');reply.setAttribute('role','status');
+    const voiceHelp=el('p','মাইক্রোফোনে চাপ দিয়ে বলুন: ক / খ / গ / ঘ, অথবা অপশনের উত্তরটি বলুন।');
+    const mic=el('button','🎙️ মুখে উত্তর দিন','opt');
+    const voiceStatus=el('p','');voiceStatus.setAttribute('role','status');
+    const skip=el('button','জানি না (ছেড়ে দিলাম)','opt');
+    const btns=item.options.map((o,j)=>{const b=el('button',`${['ক','খ','গ','ঘ'][j]}) ${o}`,'opt');b.onclick=()=>answer(j);return b});
+    const stop=el('button','আজ এখানেই শেষ','opt');stop.onclick=finish;
+    box.append(again,voiceHelp,mic,voiceStatus,...btns,skip,reply,stop);q.append(box);speak(said);
+    skip.onclick=()=>answer(-1);
+    let answered=false;
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){mic.disabled=true;voiceStatus.textContent='এই ব্রাউজারে বাংলা ভয়েস ইনপুট নেই। অপশনে চাপ দিয়ে উত্তর দিন।';}
+    else mic.onclick=()=>{
+      const rec=new SR();rec.lang='bn-BD';rec.interimResults=false;rec.maxAlternatives=3;
+      mic.disabled=true;voiceStatus.textContent='শুনছি… এবার উত্তর বলুন।';
+      rec.onresult=ev=>{
+        const saidAnswer=ev.results[0][0].transcript.toLowerCase().replace(/[।,!?]/g,' ').trim();
+        voiceStatus.textContent='আপনি বলেছেন: '+saidAnswer;
+        const letters=['ক','খ','গ','ঘ'];
+        let chosen=-1;
+        const normalized=saidAnswer.replace(/\s/g,'');
+        for(let k=0;k<4;k++){
+          if(normalized===letters[k]||normalized.startsWith(letters[k]+'নম্বর')||normalized.startsWith(letters[k]+'অপশন')){chosen=k;break;}
+        }
+        if(chosen<0){
+          const words=saidAnswer.split(/\s+/);
+          const map={'এক':0,'এক নম্বর':0,'প্রথম':0,'দুই':1,'দ্বিতীয়':1,'দ্বিতীয়':1,'তিন':2,'তৃতীয়':2,'তৃতীয়':2,'চার':3,'চতুর্থ':3};
+          for(const [phrase,k] of Object.entries(map))if(saidAnswer.includes(phrase)){chosen=k;break;}
+          if(chosen<0) chosen=item.options.findIndex(o=>saidAnswer.includes(String(o).toLowerCase()));
+        }
+        if(chosen>=0)answer(chosen);
+        else voiceStatus.textContent+=' — অপশন বুঝতে পারিনি। আবার বলুন অথবা নিচের বাটনে চাপ দিন।';
+      };
+      rec.onerror=ev=>{voiceStatus.textContent='ভয়েস নেওয়া যায়নি ('+ev.error+')। আবার চেষ্টা করুন।';};
+      rec.onend=()=>{mic.disabled=answered;};
+      try{rec.start()}catch(e){mic.disabled=false;voiceStatus.textContent='মাইক্রোফোন চালু করা গেল না।';}
+    };
+    function answer(j){
+      if(answered)return;answered=true;
+      btns.forEach((b,k)=>{b.disabled=true;if(k===item.answer){b.classList.add('ok');b.textContent='✓ '+b.textContent}});
+      mic.disabled=true;
+      skip.disabled=true;const ok=j===item.answer;
+      if(j>=0){if(ok)right++;else{wrong++;btns[j].classList.add('no');btns[j].textContent='✗ '+btns[j].textContent}}
+      if(!ok)list.push(item);
+      const s=stats[item.sub]||[0,0];stats[item.sub]=[s[0]+(ok?1:0),s[1]+1];put('stats',stats);showStats();
+      const m=`${ok?'একদম ঠিক!':'সঠিক উত্তর: '+['ক','খ','গ','ঘ'][item.answer]+' — '+item.options[item.answer]+'।'} ${item.why||''} ${item.source?'সূত্র: '+item.source:''}`;
+      reply.textContent=m;speak(m);
+      const next=el('button','পরের প্রশ্ন','go');box.append(next);
+      next.onclick=()=>{i++;if(i<list.length)ask();else finish()};
+    }
+  }
+  function finish(){
+    running=false;put('time',t);showTime();
+    const m=`ক্লাস শেষ। ঠিক ${right}টি, ভুল ${wrong}টি। নেগেটিভ মার্কিং বাদ দিয়ে নম্বর ${right-wrong*.5}।`;
+    q.textContent='';q.append(el('div',m,'box'));speak(m);if(right+wrong)done();
+  }
+}
+
+function teachViva(list){
+  const q=$('quiz');q.textContent='';let i=0,attempts=0;running=false;list=[...list];
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  function ask(){
+    running=true;q.textContent='';
+    if(i>=list.length){finish();return}
+    const item=list[i],box=el('div','','box');
+    box.append(el('strong',`${i+1}. ${item.q}`));
+    const say=el('button','🔊 প্রশ্ন শুনুন','opt');say.onclick=()=>speak(item.q);
+    const mic=el('button','🎙️ মুখে উত্তর দিন','go');
+    const transcript=el('p','উত্তর বলার জন্য মাইক্রোফোনে চাপ দিন।');transcript.setAttribute('role','status');
+    const feedback=el('div','');
+    const reveal=el('button','মডেল উত্তর ও ব্যাখ্যা দেখুন','opt');
+    const next=el('button','পরের প্রশ্ন','opt');next.disabled=true;
+    const stop=el('button','আজ এখানেই শেষ','opt');stop.onclick=finish;
+    function showModel(extra=''){
+      feedback.textContent=`মডেল উত্তর: ${item.answer||'এই প্রশ্নের মডেল উত্তর সংরক্ষিত নেই।'} ${item.why||''} ${item.source?'সূত্র: '+item.source:''} ${extra}`;
+      speak(`মডেল উত্তর। ${item.answer||''}। ${item.why||''}`);
+      next.disabled=false;
+    }
+    reveal.onclick=()=>showModel();
+    if(!SR){mic.disabled=true;transcript.textContent='এই ব্রাউজারে voice input নেই। মডেল উত্তর দেখে নিজে অনুশীলন করুন।';}
+    mic.onclick=()=>{
+      if(!SR)return;
+      const rec=new SR();rec.lang='bn-BD';rec.interimResults=false;rec.maxAlternatives=1;
+      mic.disabled=true;transcript.textContent='শুনছি… উত্তর বলুন।';
+      rec.onresult=async ev=>{
+        const answer=ev.results[0][0].transcript;
+        attempts++;transcript.textContent='আপনার উত্তর: '+answer;
+        if(sample){
+          try{
+            const grade=await sample.json(`তুমি একজন কঠোর কিন্তু সহায়ক ভাইভা পরীক্ষক। প্রশ্ন: ${item.q}\\nপ্রত্যাশিত উত্তর: ${item.answer}\\nপরীক্ষার্থীর উত্তর: ${answer}\\nশুধু JSON দাও: {"score":0,"feedback":"বাংলায় নির্দিষ্ট মূল্যায়ন ও কীভাবে উত্তর উন্নত করবে","missing":["বাদ পড়া গুরুত্বপূর্ণ পয়েন্ট"]}। ০-৫ নম্বর দাও। তথ্য বানাবে না।`);
+            feedback.textContent=`মূল্যায়ন: ${grade.score??'—'}/৫। ${grade.feedback||''} ${Array.isArray(grade.missing)?'যা যোগ করবে: '+grade.missing.join('、'):''}`;
+            speak(feedback.textContent);
+            const model=el('button','পূর্ণাঙ্গ মডেল উত্তর শুনুন','opt');model.onclick=()=>showModel();box.append(model);
+            next.disabled=false;
+          }catch{showModel('আপনার উত্তর: '+answer);}
+        }else showModel('আপনার উত্তর: '+answer+'। অফলাইন মোডে স্বয়ংক্রিয় নম্বর দেওয়া যায় না; মডেল উত্তরের সঙ্গে মিলিয়ে নিন।');
+      };
+      rec.onerror=ev=>{transcript.textContent='ভয়েস নেওয়া যায়নি: '+ev.error;mic.disabled=false;};
+      rec.onend=()=>{if(!next.disabled)mic.disabled=true;else mic.disabled=false;};
+      try{rec.start()}catch{mic.disabled=false;transcript.textContent='মাইক্রোফোন চালু করা যায়নি।';}
+    };
+    next.onclick=()=>{i++;ask()};
+    box.append(say,mic,transcript,reveal,feedback,next,stop);q.append(box);speak(item.q);
+  }
+  function finish(){running=false;put('time',t);showTime();q.textContent='';q.append(el('div',`ভাইভা অনুশীলন শেষ। ${attempts}টি প্রশ্নে উত্তর দেওয়ার চেষ্টা করেছেন।`, 'box'));speak('ভাইভা অনুশীলন শেষ। ভালো করেছেন।')}
+  ask();
+}
+
+
+const offlineQuestions = [
+{sub:'বাংলা ভাষা ও সাহিত্য',q:'বাংলা সাহিত্যের প্রাচীনতম নিদর্শন কোনটি?',options:['শ্রীকৃষ্ণকীর্তন','চর্যাপদ','মঙ্গলকাব্য','গীতগোবিন্দ'],answer:1,why:'চর্যাপদ বাংলা সাহিত্যের প্রাচীনতম প্রাপ্ত নিদর্শন।'},
+{sub:'বাংলা ভাষা ও সাহিত্য',q:'চর্যাপদের আবিষ্কারক কে?',options:['দীনেশচন্দ্র সেন','হরপ্রসাদ শাস্ত্রী','সুনীতিকুমার চট্টোপাধ্যায়','মুহম্মদ শহীদুল্লাহ'],answer:1,why:'হরপ্রসাদ শাস্ত্রী নেপালের রাজদরবারের গ্রন্থাগার থেকে চর্যাপদ আবিষ্কার করেন।'},
+{sub:'ইংরেজি ভাষা ও সাহিত্য',q:'Who wrote “Paradise Lost”?',options:['William Shakespeare','John Milton','Geoffrey Chaucer','John Donne'],answer:1,why:'Paradise Lost is an epic poem by John Milton.'},
+{sub:'ইংরেজি ভাষা ও সাহিত্য',q:'“Hamlet” is a —',options:['Comedy','Tragedy','Novel','Epic'],answer:1,why:'Hamlet is a tragedy by William Shakespeare.'},
+{sub:'বাংলাদেশ বিষয়াবলি',q:'বাংলাদেশের সংবিধান কার্যকর হয় কবে?',options:['২৬ মার্চ ১৯৭১','১৬ ডিসেম্বর ১৯৭১','৪ নভেম্বর ১৯৭২','১৬ ডিসেম্বর ১৯৭২'],answer:3,why:'সংবিধান গৃহীত হয় ৪ নভেম্বর ১৯৭২ এবং কার্যকর হয় ১৬ ডিসেম্বর ১৯৭২।'},
+{sub:'বাংলাদেশ বিষয়াবলি',q:'জাতীয় স্মৃতিসৌধ কোথায় অবস্থিত?',options:['রায়েরবাজার','সাভার','মিরপুর','গাজীপুর'],answer:1,why:'জাতীয় স্মৃতিসৌধ সাভারে অবস্থিত।'},
+{sub:'আন্তর্জাতিক বিষয়াবলি',q:'জাতিসংঘ প্রতিষ্ঠিত হয় কত সালে?',options:['১৯১৯','১৯৪৫','১৯৪৮','১৯৫২'],answer:1,why:'জাতিসংঘ ২৪ অক্টোবর ১৯৪৫ সালে প্রতিষ্ঠিত হয়।'},
+{sub:'আন্তর্জাতিক বিষয়াবলি',q:'জাতিসংঘের সদর দপ্তর কোথায়?',options:['জেনেভা','প্যারিস','নিউইয়র্ক','ভিয়েনা'],answer:2,why:'জাতিসংঘের প্রধান সদর দপ্তর নিউইয়র্কে।'},
+{sub:'গাণিতিক যুক্তি',q:'২০০-এর ১৫% কত?',options:['১৫','২০','৩০','৩৫'],answer:2,why:'২০০ × ১৫ ÷ ১০০ = ৩০।'},
+{sub:'গাণিতিক যুক্তি',q:'একটি সংখ্যার ২৫% হলো ২০। সংখ্যাটি কত?',options:['৪০','৬০','৮০','১০০'],answer:2,why:'২০ × ১০০ ÷ ২৫ = ৮০।'},
+{sub:'সাধারণ বিজ্ঞান',q:'পানির রাসায়নিক সংকেত কী?',options:['CO₂','H₂O','O₂','NaCl'],answer:1,why:'পানির অণুতে দুটি হাইড্রোজেন ও একটি অক্সিজেন পরমাণু থাকে।'},
+{sub:'কম্পিউটার ও তথ্যপ্রযুক্তি',q:'কম্পিউটারের CPU-কে সাধারণত কী বলা হয়?',options:['মেমোরি','মস্তিষ্ক','ইনপুট ইউনিট','মনিটর'],answer:1,why:'CPU নির্দেশনা প্রক্রিয়াকরণ করে, তাই একে কম্পিউটারের মস্তিষ্ক বলা হয়।'},
+{sub:'মানসিক দক্ষতা',q:'ধারা: ২, ৪, ৮, ১৬, পরের সংখ্যা কত?',options:['২০','২৪','৩০','৩২'],answer:3,why:'প্রতিটি পদ আগের পদের দ্বিগুণ।'},
+{sub:'নৈতিকতা, মূল্যবোধ ও সুশাসন',q:'সুশাসনের একটি মৌলিক উপাদান কোনটি?',options:['জবাবদিহিতা','স্বজনপ্রীতি','গোপনীয়তা','বৈষম্য'],answer:0,why:'জবাবদিহিতা সুশাসনের অন্যতম মৌলিক উপাদান।'},
+{sub:'ভূগোল, পরিবেশ ও দুর্যোগ',q:'বিশ্বের বৃহত্তম ম্যানগ্রোভ বন কোনটি?',options:['আমাজন','সুন্দরবন','কঙ্গো বন','টাইগা বন'],answer:1,why:'সুন্দরবন বিশ্বের বৃহত্তম একক ম্যানগ্রোভ বন।'}
+];
+
+$('go').onclick=async()=>{
+  const files=[...$('f').files];
+  if(files.length>max){$('msg').textContent=`একবারে সর্বোচ্চ ${max}টি ছবি দিন।`;return}
+  $('go').disabled=true;$('msg').textContent='পাতা পড়ে প্রশ্ন বানাচ্ছি… এক মিনিটের মতো লাগতে পারে।';
+  try{
+    const sub=$('sub').value;
+    const mode=$('mode').value;
+    let data;
+    if(sample){
+      data=await sample.json(`তুমি BCS, Bangladesh Bank ও competitive exam-এর অভিজ্ঞ শিক্ষক। বিষয়: ${sub}। ${files.length?'শুধু দেওয়া বইয়ের পাতার তথ্য থেকে':'উপরের বিষয়ের নির্ভরযোগ্য সিলেবাসভিত্তিক মূল ধারণা থেকে'} ${$('n').value}টি প্রশ্ন বানাও। তথ্য নির্ভুল রাখবে, অনিশ্চিত বা বানানো তথ্য দেবে না। ${mode==='viva'?'ভাইভা/মৌখিক পরীক্ষার জন্য উন্মুক্ত প্রশ্ন তৈরি করো। প্রতিটির জন্য ৪-৮ বাক্যের নির্ভুল মডেল উত্তর ও শেখার ব্যাখ্যা দাও। শুধু JSON: [{"q":"","answer":"","why":"","source":""}]।':'BCS/Bank standard MCQ বানাও। ৪টি অপশন, একটিই সঠিক, সঠিক অপশনের অবস্থান এলোমেলো। শুধু JSON: [{"q":"","options":["","","",""],"answer":0,"why":"এক বাক্যে ব্যাখ্যা","source":"উৎসের নাম/অনুচ্ছেদ"}]। answer 0 থেকে গোনা।'} পাতা পড়া না গেলে [] দাও।`,files.length?{images:files,cache:false}:{cache:false});
+    } else {
+      if(files.length) throw new Error('offline_images');
+      data=offlineQuestions.filter(x=>x.sub===sub).slice(0,Number($('n').value));
+      if(!data.length) throw new Error('offline_empty');
+    }
+    const list=(Array.isArray(data)?data:[]).filter(x=>x&&x.q&&(mode==='viva'?(typeof x.answer==='string'||typeof x.why==='string'):(Array.isArray(x.options)&&x.options[x.answer]!==undefined))).map(x=>({...x,sub}));
+    if(!list.length)$('msg').textContent='প্রশ্ন তৈরি হলো না। ছবি দিলে আলোতে সোজা করে তুলে আবার দিন।';
+    else{$('msg').textContent=synth?'':'এই ব্রাউজারে ভয়েস নেই, প্রশ্ন লেখায় দেখাবে।';bank=[...bank,...list].slice(-500);put('bcsbank',bank);$('old').hidden=false;if(mode==='viva')teachViva(list);else teach(list)}
+  }catch(e){
+    $('msg').textContent=e.message==='offline_images'?'ছবি থেকে AI প্রশ্ন তৈরির জন্য Claude Artifact-এ খুলুন। অফলাইনে বিষয়ভিত্তিক নমুনা প্রশ্ন অনুশীলন করা যাবে।':e.message==='offline_empty'?'এই বিষয়ে অফলাইন নমুনা প্রশ্ন নেই। AI প্রশ্ন তৈরির জন্য Claude Artifact-এ খুলুন।':e.code==='rate_limited'?'ব্যবহারের সীমা শেষ, পরে আবার চেষ্টা করুন।':e.code==='not_granted'?'অনুমতি না দেওয়ায় প্রশ্ন বানানো যাচ্ছে না। পাতাটি নতুন করে খুলে অনুমতি দিন।':e.code==='image_rejected'?'এই ছবিটি নেওয়া গেল না। JPG বা PNG দিন।':'প্রশ্ন বানানো যায়নি। আবার চেষ্টা করুন।';
+  }
+  $('go').disabled=false;
+};
+showStreak();
+(async()=>{
+  try{
+    if(window.claude && window.claude.use){
+      sample=await window.claude.use('sample');
+      const lim=sample&&await sample.limits();
+      if(lim&&lim.images) max=lim.images.maxCount;
+      $('msg').textContent='প্রস্তুত। প্রশ্ন ও ব্যাখ্যা মুখে শোনাবে; মাইক্রোফোনে উত্তর দিতে পারবেন। ছবি থেকে প্রশ্ন তৈরির জন্য Claude Artifact খুলুন।';
+    } else {
+      $('msg').textContent='অফলাইন মোড প্রস্তুত। প্রশ্ন মুখে শোনাবে; মাইক্রোফোনে উত্তর দিতে পারবেন (Chrome-এ মাইক্রোফোন অনুমতি দিন)। ছবি থেকে AI প্রশ্ন তৈরির জন্য মূল Claude Artifact খুলুন।';
+    }
+  }catch{
+    $('msg').textContent='অফলাইন মোড প্রস্তুত। বিষয় বেছে “পড়া তৈরি করো” চাপুন।';
+  }
+  $('go').disabled=false;
+})();
+</script>
+
+</body></html>

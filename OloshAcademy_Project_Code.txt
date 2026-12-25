@@ -1,0 +1,3595 @@
+OLOSH ACADEMY - FULL PROJECT CODE
+==================================================================
+How to use: create each file at the path shown in the FILE line.
+Copy the text between its BEGIN and END lines exactly.
+Open the project folder in Android Studio and let Gradle sync.
+==================================================================
+
+##################################################################
+FILE: OloshAcademy/README.md
+##################################################################
+----- BEGIN -----
+# Olosh Academy (অলস একাডেমি)
+
+Native Android app (Java + XML, Material 3). Min SDK 26, target SDK 34.
+
+## Open and run
+1. Open the `OloshAcademy` folder in Android Studio (Ladybug or newer) or CodeAssist.
+2. Let Gradle sync. If `gradlew` is missing, run `gradle wrapper --gradle-version 8.7` once.
+3. Run on a Pixel 6 or build with Build > Build APK(s).
+
+## Implemented in this version
+- Bottom navigation: Home, Study, Daily Exam, Rewards, Profile.
+- Home: daily goal progress, streak, weekly minutes, continue learning, daily challenge.
+- Study: 13 categories. Categories without questions show "Content coming soon".
+- Lessons: quiz with explanations. A lesson is marked complete only after every question is answered.
+- Daily exam: adjustable length, negative marking (0.25), history, wrong-answer notebook.
+- Rewards: milestone badges and a daily reminder message.
+- Profile: daily goal, English/Bangla switch, dark mode, weekly stats, progress reset.
+- Local progress is stored in SharedPreferences.
+
+## Not yet implemented
+- Voice teachers (TextToSpeech / SpeechRecognizer) and AI answer feedback.
+  Keys must stay on a backend, never in the app.
+- Live daily news. It needs a verified news feed.
+- Full vocabulary database with spaced repetition, full grammar courses, mock tests,
+  flashcards, reading corner, and PDF/CSV weekly report export.
+- Room database migration (progress currently uses SharedPreferences).
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/build.gradle
+##################################################################
+----- BEGIN -----
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.olosh.academy'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.olosh.academy"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "0.2.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.fragment:fragment:1.8.2'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/proguard-rules.pro
+##################################################################
+----- BEGIN -----
+# Add project specific ProGuard rules here.
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/AndroidManifest.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".OloshApplication"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.OloshAcademy">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.QuizActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".ui.VoiceTeacherActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+    </application>
+
+</manifest>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/MainActivity.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy;
+
+import android.os.Bundle;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.fragment.app.Fragment;
+
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.olosh.academy.ui.ExamFragment;
+import com.olosh.academy.ui.HomeFragment;
+import com.olosh.academy.ui.ProfileFragment;
+import com.olosh.academy.ui.RewardsFragment;
+import com.olosh.academy.ui.StudyFragment;
+
+public class MainActivity extends AppCompatActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        BottomNavigationView nav = findViewById(R.id.bottom_nav);
+        nav.setOnItemSelectedListener(item -> {
+            Fragment fragment = fragmentFor(item.getItemId());
+            if (fragment == null) {
+                return false;
+            }
+            getSupportFragmentManager()
+                    .beginTransaction()
+                    .replace(R.id.fragment_container, fragment)
+                    .commit();
+            return true;
+        });
+
+        if (savedInstanceState == null) {
+            nav.setSelectedItemId(R.id.nav_home);
+        }
+    }
+
+    private Fragment fragmentFor(int itemId) {
+        if (itemId == R.id.nav_home) return new HomeFragment();
+        if (itemId == R.id.nav_study) return new StudyFragment();
+        if (itemId == R.id.nav_exam) return new ExamFragment();
+        if (itemId == R.id.nav_rewards) return new RewardsFragment();
+        if (itemId == R.id.nav_profile) return new ProfileFragment();
+        return null;
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/OloshApplication.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy;
+
+import android.app.Application;
+
+import com.olosh.academy.data.AppSettings;
+
+public class OloshApplication extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        new AppSettings(this).applyNightMode();
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/data/AppSettings.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.data;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import androidx.appcompat.app.AppCompatDelegate;
+
+/** App-level preferences such as light/dark mode. */
+public final class AppSettings {
+
+    private static final String PREFS_NAME = "olosh_settings";
+    private static final String KEY_NIGHT_MODE = "night_mode";
+
+    private final SharedPreferences prefs;
+
+    public AppSettings(Context context) {
+        prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public int getNightMode() {
+        return prefs.getInt(KEY_NIGHT_MODE, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+    }
+
+    public void setNightMode(int mode) {
+        prefs.edit().putInt(KEY_NIGHT_MODE, mode).apply();
+        AppCompatDelegate.setDefaultNightMode(mode);
+    }
+
+    public void applyNightMode() {
+        AppCompatDelegate.setDefaultNightMode(getNightMode());
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/data/Category.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.data;
+
+/** A study section such as Mathematics or Bangladesh Affairs. */
+public final class Category {
+    public final String id;
+    public final int nameRes;
+    public final String icon;
+
+    public Category(String id, int nameRes, String icon) {
+        this.id = id;
+        this.nameRes = nameRes;
+        this.icon = icon;
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/data/ContentRepository.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.data;
+
+import com.olosh.academy.R;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Source of all study content. This starter set is intentionally small.
+ * Add verified questions in sampleQuestions(); the rest of the app reads from here.
+ */
+public final class ContentRepository {
+
+    public static final int DAILY_EXAM_SIZE = 10;
+
+    private static final List<Category> CATEGORIES = Collections.unmodifiableList(Arrays.asList(
+            new Category("bcs_prelim", R.string.cat_bcs_prelim, "🎯"),
+            new Category("bank_job", R.string.cat_bank_job, "🏦"),
+            new Category("bd_affairs", R.string.cat_bd_affairs, "🇧🇩"),
+            new Category("intl_affairs", R.string.cat_intl_affairs, "🌍"),
+            new Category("gk", R.string.cat_gk, "💡"),
+            new Category("bd_constitution", R.string.cat_bd_constitution, "📜"),
+            new Category("english", R.string.cat_english, "🔤"),
+            new Category("bangla", R.string.cat_bangla, "✍️"),
+            new Category("math", R.string.cat_math, "➗"),
+            new Category("ict", R.string.cat_ict, "💻"),
+            new Category("science", R.string.cat_science, "🔬"),
+            new Category("viva", R.string.cat_viva, "🗣️"),
+            new Category("current", R.string.cat_current, "📰")));
+
+    private static final Map<String, List<Question>> QUESTIONS = buildQuestions();
+
+    private ContentRepository() {
+    }
+
+    public static List<Category> getCategories() {
+        return CATEGORIES;
+    }
+
+    public static Category findCategory(String categoryId) {
+        for (Category c : CATEGORIES) {
+            if (c.id.equals(categoryId)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    public static List<Question> getQuestions(String categoryId) {
+        if (categoryId == null) {
+            return Collections.emptyList();
+        }
+        List<Question> list = QUESTIONS.get(categoryId);
+        return list == null ? Collections.<Question>emptyList() : Collections.unmodifiableList(list);
+    }
+
+    public static List<Question> getAllQuestions() {
+        List<Question> all = new ArrayList<>();
+        for (List<Question> list : QUESTIONS.values()) {
+            all.addAll(list);
+        }
+        return all;
+    }
+
+    /** A mixed exam. The order is fixed for each calendar day. */
+    public static List<Question> getDailyExam(int count) {
+        List<Question> all = new ArrayList<>(getAllQuestions());
+        Collections.shuffle(all, new Random(LocalDate.now().toEpochDay()));
+        int take = Math.min(Math.max(count, 0), all.size());
+        return new ArrayList<>(all.subList(0, take));
+    }
+
+    /** Returns questions whose ids are in the set, in their original order. */
+    public static List<Question> findQuestions(Set<String> ids) {
+        List<Question> result = new ArrayList<>();
+        for (Question q : getAllQuestions()) {
+            if (ids.contains(q.id)) {
+                result.add(q);
+            }
+        }
+        return result;
+    }
+
+    private static Map<String, List<Question>> buildQuestions() {
+        Map<String, List<Question>> map = new LinkedHashMap<>();
+        for (Question q : sampleQuestions()) {
+            map.computeIfAbsent(q.categoryId, k -> new ArrayList<>()).add(q);
+        }
+        return map;
+    }
+
+    private static Question q(String id, String categoryId, String text,
+                              int correctIndex, String explanation, String... options) {
+        return new Question(id, categoryId, text, options, correctIndex, explanation);
+    }
+
+    private static List<Question> sampleQuestions() {
+        List<Question> list = new ArrayList<>();
+
+        // Mathematics
+        list.add(q("math_1", "math", "15% of 200 is?", 1,
+                "10% of 200 is 20. So 15% is 20 + 10 = 30.",
+                "20", "30", "40", "50"));
+        list.add(q("math_2", "math", "3/4 + 1/4 = ?", 1,
+                "Both fractions have denominator 4. 3 + 1 = 4, so 4/4 = 1.",
+                "1/2", "1", "2", "3/8"));
+        list.add(q("math_3", "math", "The LCM of 4 and 6 is?", 2,
+                "Multiples of 4: 4, 8, 12. Multiples of 6: 6, 12. The first common one is 12.",
+                "8", "10", "12", "24"));
+        list.add(q("math_4", "math", "A train travels at 60 km/h for 2.5 hours. What distance does it cover?", 2,
+                "Distance = speed × time = 60 × 2.5 = 150 km.",
+                "120 km", "130 km", "150 km", "160 km"));
+        list.add(q("math_5", "math", "The average of 10, 20 and 30 is?", 1,
+                "The sum is 60. Divide by 3 numbers: 60 ÷ 3 = 20.",
+                "15", "20", "25", "30"));
+
+        // English language (grammar and vocabulary)
+        list.add(q("eng_1", "english", "She ___ to school every day.", 1,
+                "With he, she or it in the simple present, the verb takes -es or -s: goes.",
+                "go", "goes", "going", "gone"));
+        list.add(q("eng_2", "english", "He has been working here ___ 2010.", 0,
+                "Use since with a starting point in time, such as a year.",
+                "since", "for", "from", "during"));
+        list.add(q("eng_3", "english", "She is ___ honest woman.", 1,
+                "The h in honest is silent, so the word starts with a vowel sound. Use an.",
+                "a", "an", "the", "no article"));
+        list.add(q("eng_4", "english", "I have lived in Dhaka ___ five years.", 1,
+                "Use for with a length of time, such as five years.",
+                "since", "for", "from", "during"));
+        list.add(q("eng_5", "english", "Which word is a synonym of happy?", 0,
+                "Joyful means feeling or showing happiness.",
+                "joyful", "sad", "angry", "tired"));
+
+        // Bangla language
+        list.add(q("bn_1", "bangla", "শুদ্ধ বানান কোনটি?", 0,
+                "সঠিক বানান 'উচ্ছ্বাস'। এখানে 'ছ' ও 'ব' যুক্ত হয়ে 'ছ্ব' হয়েছে।",
+                "উচ্ছ্বাস", "উচ্ছাস", "উচ্ছাশ", "উচ্ছ্বাশ"));
+        list.add(q("bn_2", "bangla", "'আলো' শব্দের বিপরীত শব্দ কোনটি?", 0,
+                "'আলো'-র বিপরীত শব্দ 'আঁধার'।",
+                "আঁধার", "রোদ", "জ্যোতি", "দীপ"));
+        list.add(q("bn_3", "bangla", "সন্ধি করলে 'সূর্য + উদয়' = ?", 0,
+                "স্বরসন্ধিতে 'অ' বা 'আ' এর পরে 'উ' এলে 'ও' হয়। তাই সূর্যোদয়।",
+                "সূর্যোদয়", "সূর্যউদয়", "সূরোদয়", "সূর্যদয়"));
+        list.add(q("bn_4", "bangla", "'যার মৃত্যু নেই' — এক কথায় প্রকাশ করো।", 0,
+                "যার মৃত্যু নেই, তাকে এক কথায় 'অমর' বলা হয়।",
+                "অমর", "মরণশীল", "নশ্বর", "জীবিত"));
+
+        // Bangladesh Affairs
+        list.add(q("bda_1", "bd_affairs", "বাংলাদেশের স্বাধীনতার ঘোষণা হয় কত সালে?", 2,
+                "বাংলাদেশের স্বাধীনতা ঘোষণা করা হয় ১৯৭১ সালের ২৬ মার্চ।",
+                "১৯৪৭", "১৯৫২", "১৯৭১", "১৯৭৫"));
+        list.add(q("bda_2", "bd_affairs", "বাংলাদেশের রাজধানী কোনটি?", 1,
+                "ঢাকা বাংলাদেশের রাজধানী।",
+                "চট্টগ্রাম", "ঢাকা", "খুলনা", "সিলেট"));
+        list.add(q("bda_3", "bd_affairs", "Bangladesh has how many administrative divisions?", 2,
+                "Bangladesh has 8 divisions: Barishal, Chattogram, Dhaka, Khulna, Mymensingh, Rajshahi, Rangpur and Sylhet.",
+                "6", "7", "8", "9"));
+
+        // Bangladesh Constitution
+        list.add(q("const_1", "bd_constitution", "বাংলাদেশের সংবিধান কত সালে গৃহীত হয়?", 1,
+                "সংবিধান ১৯৭২ সালের ৪ নভেম্বর গৃহীত হয় এবং ১৬ ডিসেম্বর ১৯৭২ থেকে কার্যকর হয়।",
+                "১৯৭১", "১৯৭২", "১৯৭৫", "১৯৭৮"));
+
+        // General Knowledge
+        list.add(q("gk_1", "gk", "Who is recognised as the Father of the Nation of Bangladesh?", 0,
+                "Bangabandhu Sheikh Mujibur Rahman is recognised as the Father of the Nation.",
+                "Bangabandhu Sheikh Mujibur Rahman", "Ziaur Rahman", "Tajuddin Ahmad", "A. K. Fazlul Huq"));
+        list.add(q("gk_2", "gk", "Which is the largest planet in the Solar System?", 1,
+                "Jupiter is the largest planet in our Solar System.",
+                "Earth", "Jupiter", "Saturn", "Mars"));
+        list.add(q("gk_3", "gk", "Which is the largest ocean on Earth?", 2,
+                "The Pacific Ocean is the largest ocean.",
+                "Atlantic", "Indian", "Pacific", "Arctic"));
+
+        // International Affairs
+        list.add(q("intl_1", "intl_affairs", "The headquarters of the United Nations is in which city?", 2,
+                "The UN headquarters is located in New York City.",
+                "London", "Geneva", "New York", "Paris"));
+
+        // ICT
+        list.add(q("ict_1", "ict", "CPU stands for?", 0,
+                "CPU means Central Processing Unit, the main processor of a computer.",
+                "Central Processing Unit", "Computer Personal Unit",
+                "Central Program Utility", "Control Processing Unit"));
+
+        // Science
+        list.add(q("sci_1", "science", "What is the chemical formula of water?", 1,
+                "Water has two hydrogen atoms and one oxygen atom: H2O.",
+                "CO2", "H2O", "NaCl", "O2"));
+
+        return list;
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/data/Progress.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.data;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Local learning progress stored in SharedPreferences.
+ * A lesson is only marked complete by QuizActivity after every question is answered.
+ */
+public final class Progress {
+
+    public static final int DEFAULT_DAILY_GOAL = 120;
+
+    private static final String PREFS_NAME = "olosh_progress";
+    private static final String KEY_GOAL = "daily_goal_minutes";
+    private static final String KEY_STREAK = "streak";
+    private static final String KEY_LAST_STUDY = "last_study_date";
+    private static final String KEY_COMPLETED = "completed_categories";
+    private static final String KEY_WRONG = "wrong_question_ids";
+    private static final String KEY_EXAMS = "exam_history";
+    private static final String KEY_MINUTES_PREFIX = "minutes_";
+    private static final int MAX_EXAM_HISTORY = 30;
+
+    /** One finished daily exam. */
+    public static final class ExamResult {
+        public final LocalDate date;
+        public final double score;
+        public final int total;
+        public final int correct;
+        public final int wrong;
+
+        public ExamResult(LocalDate date, double score, int total, int correct, int wrong) {
+            this.date = date;
+            this.score = score;
+            this.total = total;
+            this.correct = correct;
+            this.wrong = wrong;
+        }
+    }
+
+    private final SharedPreferences prefs;
+
+    public Progress(Context context) {
+        prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    // ----- Daily goal and study time -----
+
+    public int getDailyGoalMinutes() {
+        return prefs.getInt(KEY_GOAL, DEFAULT_DAILY_GOAL);
+    }
+
+    public void setDailyGoalMinutes(int minutes) {
+        prefs.edit().putInt(KEY_GOAL, minutes).apply();
+    }
+
+    public int getMinutesOn(LocalDate day) {
+        return prefs.getInt(KEY_MINUTES_PREFIX + day, 0);
+    }
+
+    public int getTodayMinutes() {
+        return getMinutesOn(LocalDate.now());
+    }
+
+    public int getWeekMinutes() {
+        LocalDate today = LocalDate.now();
+        int total = 0;
+        for (int i = 0; i < 7; i++) {
+            total += getMinutesOn(today.minusDays(i));
+        }
+        return total;
+    }
+
+    public void addStudyMinutes(int minutes) {
+        if (minutes <= 0) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        prefs.edit().putInt(KEY_MINUTES_PREFIX + today, getMinutesOn(today) + minutes).apply();
+        updateStreak(today);
+    }
+
+    private void updateStreak(LocalDate today) {
+        String lastRaw = prefs.getString(KEY_LAST_STUDY, null);
+        if (today.toString().equals(lastRaw)) {
+            return;
+        }
+        int streak = 1;
+        if (lastRaw != null && LocalDate.parse(lastRaw).equals(today.minusDays(1))) {
+            streak = prefs.getInt(KEY_STREAK, 0) + 1;
+        }
+        prefs.edit()
+                .putInt(KEY_STREAK, streak)
+                .putString(KEY_LAST_STUDY, today.toString())
+                .apply();
+    }
+
+    /** Current streak; it resets to 0 if the learner skipped a full day. */
+    public int getStreak() {
+        String lastRaw = prefs.getString(KEY_LAST_STUDY, null);
+        if (lastRaw == null) {
+            return 0;
+        }
+        LocalDate last = LocalDate.parse(lastRaw);
+        LocalDate today = LocalDate.now();
+        if (last.equals(today) || last.equals(today.minusDays(1))) {
+            return prefs.getInt(KEY_STREAK, 0);
+        }
+        return 0;
+    }
+
+    // ----- Completed lessons (one lesson per category) -----
+
+    public Set<String> getCompletedCategories() {
+        return new HashSet<>(prefs.getStringSet(KEY_COMPLETED, Collections.<String>emptySet()));
+    }
+
+    public void markCategoryCompleted(String categoryId) {
+        Set<String> completed = getCompletedCategories();
+        if (completed.add(categoryId)) {
+            prefs.edit().putStringSet(KEY_COMPLETED, completed).apply();
+        }
+    }
+
+    // ----- Wrong-answer notebook -----
+
+    public Set<String> getWrongQuestionIds() {
+        return new HashSet<>(prefs.getStringSet(KEY_WRONG, Collections.<String>emptySet()));
+    }
+
+    public void addWrongQuestion(String questionId) {
+        Set<String> wrong = getWrongQuestionIds();
+        if (wrong.add(questionId)) {
+            prefs.edit().putStringSet(KEY_WRONG, wrong).apply();
+        }
+    }
+
+    public void removeWrongQuestion(String questionId) {
+        Set<String> wrong = getWrongQuestionIds();
+        if (wrong.remove(questionId)) {
+            prefs.edit().putStringSet(KEY_WRONG, wrong).apply();
+        }
+    }
+
+    // ----- Exam history -----
+
+    public void saveExamResult(ExamResult result) {
+        List<String> lines = readExamLines();
+        lines.add(result.date + "|" + result.score + "|" + result.total + "|"
+                + result.correct + "|" + result.wrong);
+        while (lines.size() > MAX_EXAM_HISTORY) {
+            lines.remove(0);
+        }
+        prefs.edit().putString(KEY_EXAMS, String.join("\n", lines)).apply();
+    }
+
+    /** Returns exam results, newest first. */
+    public List<ExamResult> getExamHistory() {
+        List<ExamResult> results = new ArrayList<>();
+        for (String line : readExamLines()) {
+            try {
+                String[] p = line.split("\\|");
+                results.add(new ExamResult(
+                        LocalDate.parse(p[0]),
+                        Double.parseDouble(p[1]),
+                        Integer.parseInt(p[2]),
+                        Integer.parseInt(p[3]),
+                        Integer.parseInt(p[4])));
+            } catch (RuntimeException ignored) {
+                // Skip a damaged row instead of crashing.
+            }
+        }
+        Collections.reverse(results);
+        return results;
+    }
+
+    public boolean hasTakenExam() {
+        return !readExamLines().isEmpty();
+    }
+
+    private List<String> readExamLines() {
+        List<String> lines = new ArrayList<>();
+        String raw = prefs.getString(KEY_EXAMS, "");
+        for (String line : raw.split("\n")) {
+            if (!line.trim().isEmpty()) {
+                lines.add(line);
+            }
+        }
+        return lines;
+    }
+
+    /** Clears all learning progress on this device. */
+    public void resetAll() {
+        prefs.edit().clear().apply();
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/data/Question.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.data;
+
+/** One multiple-choice question with its explanation. */
+public final class Question {
+    public final String id;
+    public final String categoryId;
+    public final String text;
+    public final String[] options;
+    public final int correctIndex;
+    public final String explanation;
+
+    public Question(String id, String categoryId, String text, String[] options,
+                    int correctIndex, String explanation) {
+        this.id = id;
+        this.categoryId = categoryId;
+        this.text = text;
+        this.options = options;
+        this.correctIndex = correctIndex;
+        this.explanation = explanation;
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/data/VoiceQuestions.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.data;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Questions the voice teacher asks aloud. Answers are checked by keyword,
+ * which works offline. Free-form conversation needs the AI backend (not included yet).
+ */
+public final class VoiceQuestions {
+
+    public static final String LANG_ENGLISH = "en";
+    public static final String LANG_BANGLA = "bn";
+
+    public static final class VoiceQuestion {
+        public final String text;
+        public final String modelAnswer;
+        public final String explanation;
+        public final String[] acceptedAnswers;
+
+        public VoiceQuestion(String text, String modelAnswer, String explanation,
+                             String... acceptedAnswers) {
+            this.text = text;
+            this.modelAnswer = modelAnswer;
+            this.explanation = explanation;
+            this.acceptedAnswers = acceptedAnswers;
+        }
+    }
+
+    private static final List<VoiceQuestion> ENGLISH = Collections.unmodifiableList(Arrays.asList(
+            new VoiceQuestion(
+                    "What is the opposite of expensive?",
+                    "Cheap, or inexpensive.",
+                    "Native speakers often say cheap in everyday talk. Inexpensive sounds more formal.",
+                    "cheap", "inexpensive"),
+            new VoiceQuestion(
+                    "How can you politely ask someone to repeat something you did not hear?",
+                    "Could you repeat that, please?",
+                    "This phrase is polite and works in any office or interview.",
+                    "could you repeat", "can you repeat", "say that again", "pardon"),
+            new VoiceQuestion(
+                    "Complete the phrase: I am really looking forward to ___ you.",
+                    "Meeting you.",
+                    "Looking forward to meeting you is a common phrase in professional emails and calls.",
+                    "meeting", "hearing from", "seeing"),
+            new VoiceQuestion(
+                    "When an interviewer says, tell me about yourself, what should you talk about?",
+                    "Start with your current role, your key experience, and your goals, in about one minute.",
+                    "A short, structured answer shows confidence and focus.",
+                    "experience", "background", "currently", "i have", "my role"),
+            new VoiceQuestion(
+                    "What is the past tense of go?",
+                    "Went. The past participle is gone.",
+                    "Go is irregular: go, went, gone.",
+                    "went")));
+
+    private static final List<VoiceQuestion> BANGLA = Collections.unmodifiableList(Arrays.asList(
+            new VoiceQuestion(
+                    "বাংলাদেশের রাজধানী কোনটি?",
+                    "ঢাকা",
+                    "ঢাকা বাংলাদেশের রাজধানী।",
+                    "ঢাকা", "dhaka"),
+            new VoiceQuestion(
+                    "বাংলাদেশের স্বাধীনতার ঘোষণা কত সালে দেওয়া হয়েছিল?",
+                    "১৯৭১ সাল",
+                    "১৯৭১ সালের ২৬ মার্চ স্বাধীনতার ঘোষণা দেওয়া হয়।",
+                    "১৯৭১", "1971"),
+            new VoiceQuestion(
+                    "জাতীয় সংসদ ভবনের নকশা কে করেছিলেন?",
+                    "স্থপতি লুই কান (Louis Kahn)",
+                    "জাতীয় সংসদ ভবনের নকশা করেছেন স্থপতি লুই কান।",
+                    "লুই কান", "লুইস কান", "louis kahn", "kahn"),
+            new VoiceQuestion(
+                    "বাংলাদেশের সংবিধান কত সালে গৃহীত হয়?",
+                    "১৯৭২ সাল",
+                    "সংবিধান ১৯৭২ সালের ৪ নভেম্বর গৃহীত হয় এবং ১৬ ডিসেম্বর থেকে কার্যকর হয়।",
+                    "১৯৭২", "1972"),
+            new VoiceQuestion(
+                    "'আলো' শব্দের একটি বিপরীত শব্দ বলো।",
+                    "আঁধার",
+                    "'আলো'-র বিপরীত শব্দ 'আঁধার' বা 'অন্ধকার'।",
+                    "আঁধার", "অন্ধকার")));
+
+    private VoiceQuestions() {
+    }
+
+    public static List<VoiceQuestion> forLanguage(String language) {
+        return LANG_BANGLA.equals(language) ? BANGLA : ENGLISH;
+    }
+
+    public static boolean isCorrect(VoiceQuestion question, String spoken) {
+        String answer = normalize(spoken);
+        for (String accepted : question.acceptedAnswers) {
+            String key = normalize(accepted);
+            if (!key.isEmpty() && answer.contains(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lowercase, Bengali digits to ASCII, punctuation removed, spaces collapsed. */
+    static String normalize(String input) {
+        if (input == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (char c : input.toLowerCase(Locale.ROOT).toCharArray()) {
+            if (c >= '\u09E6' && c <= '\u09EF') {
+                sb.append((char) ('0' + (c - '\u09E6')));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString()
+                .replaceAll("[\\p{Punct}।‘’“”]", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/CategoryAdapter.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.olosh.academy.R;
+import com.olosh.academy.data.Category;
+import com.olosh.academy.data.ContentRepository;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+public class CategoryAdapter extends RecyclerView.Adapter<CategoryAdapter.Holder> {
+
+    public interface OnCategoryClickListener {
+        void onCategoryClick(Category category);
+    }
+
+    private final List<Category> items;
+    private final OnCategoryClickListener listener;
+    private Set<String> completed = Collections.emptySet();
+
+    public CategoryAdapter(List<Category> items, OnCategoryClickListener listener) {
+        this.items = items;
+        this.listener = listener;
+    }
+
+    public void setCompleted(Set<String> completedIds) {
+        this.completed = new HashSet<>(completedIds);
+        notifyDataSetChanged();
+    }
+
+    @NonNull
+    @Override
+    public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(parent.getContext())
+                .inflate(R.layout.item_category, parent, false);
+        return new Holder(view);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull Holder holder, int position) {
+        Category category = items.get(position);
+        int count = ContentRepository.getQuestions(category.id).size();
+
+        holder.icon.setText(category.icon);
+        holder.name.setText(category.nameRes);
+
+        if (count == 0) {
+            holder.sub.setText(R.string.study_coming_soon);
+            holder.status.setVisibility(View.GONE);
+            holder.itemView.setAlpha(0.55f);
+        } else {
+            holder.sub.setText(holder.itemView.getContext().getString(R.string.study_questions, count));
+            holder.status.setVisibility(View.VISIBLE);
+            holder.status.setText(completed.contains(category.id)
+                    ? R.string.study_done
+                    : R.string.study_not_started);
+            holder.itemView.setAlpha(1f);
+        }
+
+        holder.itemView.setOnClickListener(v -> listener.onCategoryClick(category));
+    }
+
+    @Override
+    public int getItemCount() {
+        return items.size();
+    }
+
+    static class Holder extends RecyclerView.ViewHolder {
+        final TextView icon;
+        final TextView name;
+        final TextView sub;
+        final TextView status;
+
+        Holder(@NonNull View itemView) {
+            super(itemView);
+            icon = itemView.findViewById(R.id.cat_icon);
+            name = itemView.findViewById(R.id.cat_name);
+            sub = itemView.findViewById(R.id.cat_sub);
+            status = itemView.findViewById(R.id.cat_status);
+        }
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/ExamFragment.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+
+import com.google.android.material.button.MaterialButton;
+import com.olosh.academy.R;
+import com.olosh.academy.data.ContentRepository;
+import com.olosh.academy.data.Progress;
+
+import java.util.List;
+
+public class ExamFragment extends Fragment {
+
+    private static final int MAX_EXAM_QUESTIONS = 20;
+    private static final int HISTORY_SHOWN = 5;
+
+    private Progress progress;
+    private SeekBar seekCount;
+    private TextView tvCount;
+    private TextView tvHistory;
+    private MaterialButton btnReview;
+    private int maxQuestions;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_exam, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        progress = new Progress(requireContext());
+
+        seekCount = view.findViewById(R.id.seek_count);
+        tvCount = view.findViewById(R.id.tv_count);
+        tvHistory = view.findViewById(R.id.tv_history);
+        btnReview = view.findViewById(R.id.btn_review);
+        MaterialButton btnStart = view.findViewById(R.id.btn_start);
+
+        maxQuestions = Math.max(1, Math.min(MAX_EXAM_QUESTIONS,
+                ContentRepository.getAllQuestions().size()));
+        seekCount.setMax(maxQuestions - 1);
+        seekCount.setProgress(Math.min(ContentRepository.DAILY_EXAM_SIZE, maxQuestions) - 1);
+        seekCount.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int value, boolean fromUser) {
+                updateCountLabel();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+        updateCountLabel();
+
+        btnStart.setOnClickListener(v -> QuizActivity.startExam(requireContext(), selectedCount()));
+        btnReview.setOnClickListener(v -> {
+            if (progress.getWrongQuestionIds().isEmpty()) {
+                Toast.makeText(requireContext(), R.string.quiz_review_empty, Toast.LENGTH_SHORT).show();
+            } else {
+                QuizActivity.startReview(requireContext());
+            }
+        });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        btnReview.setText(getString(R.string.exam_review_btn, progress.getWrongQuestionIds().size()));
+        showHistory();
+    }
+
+    private int selectedCount() {
+        return seekCount.getProgress() + 1;
+    }
+
+    private void updateCountLabel() {
+        tvCount.setText(getString(R.string.exam_count_label, selectedCount()));
+    }
+
+    private void showHistory() {
+        List<Progress.ExamResult> results = progress.getExamHistory();
+        if (results.isEmpty()) {
+            tvHistory.setText(R.string.exam_history_empty);
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        int shown = Math.min(HISTORY_SHOWN, results.size());
+        for (int i = 0; i < shown; i++) {
+            Progress.ExamResult r = results.get(i);
+            if (i > 0) {
+                sb.append('\n');
+            }
+            sb.append(getString(R.string.exam_history_item, r.date.toString(), r.score, r.total));
+        }
+        tvHistory.setText(sb.toString());
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/HomeFragment.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.olosh.academy.R;
+import com.olosh.academy.data.Category;
+import com.olosh.academy.data.ContentRepository;
+import com.olosh.academy.data.Progress;
+
+import java.util.Set;
+
+public class HomeFragment extends Fragment {
+
+    private Progress progress;
+    private LinearProgressIndicator goalBar;
+    private TextView tvGoal;
+    private TextView tvWeek;
+    private TextView tvStreak;
+    private TextView tvCompleted;
+    private TextView tvContinueName;
+    private MaterialButton btnContinue;
+    private String continueCategoryId;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_home, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        progress = new Progress(requireContext());
+        goalBar = view.findViewById(R.id.goal_progress);
+        tvGoal = view.findViewById(R.id.tv_goal_value);
+        tvWeek = view.findViewById(R.id.tv_week);
+        tvStreak = view.findViewById(R.id.tv_streak);
+        tvCompleted = view.findViewById(R.id.tv_completed);
+        tvContinueName = view.findViewById(R.id.tv_continue_name);
+        btnContinue = view.findViewById(R.id.btn_continue);
+        MaterialButton btnChallenge = view.findViewById(R.id.btn_challenge);
+        view.findViewById(R.id.btn_voice).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), VoiceTeacherActivity.class)));
+
+        btnContinue.setOnClickListener(v -> {
+            if (continueCategoryId != null) {
+                QuizActivity.startLesson(requireContext(), continueCategoryId);
+            }
+        });
+        btnChallenge.setOnClickListener(v ->
+                QuizActivity.startExam(requireContext(), ContentRepository.DAILY_EXAM_SIZE));
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    private void refresh() {
+        int goal = progress.getDailyGoalMinutes();
+        int today = progress.getTodayMinutes();
+        goalBar.setMax(goal);
+        goalBar.setProgress(Math.min(today, goal));
+        tvGoal.setText(getString(R.string.home_goal_format, today, goal));
+        tvWeek.setText(getString(R.string.home_week, progress.getWeekMinutes()));
+        tvStreak.setText(getString(R.string.home_streak, progress.getStreak()));
+
+        Set<String> done = progress.getCompletedCategories();
+        tvCompleted.setText(getString(R.string.home_completed, done.size()));
+
+        continueCategoryId = null;
+        for (Category c : ContentRepository.getCategories()) {
+            if (ContentRepository.getQuestions(c.id).isEmpty() || done.contains(c.id)) {
+                continue;
+            }
+            continueCategoryId = c.id;
+            tvContinueName.setText(getString(c.nameRes));
+            break;
+        }
+        if (continueCategoryId == null) {
+            tvContinueName.setText(R.string.home_all_done);
+            btnContinue.setEnabled(false);
+        } else {
+            btnContinue.setEnabled(true);
+        }
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/ProfileFragment.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.content.res.Configuration;
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.os.LocaleListCompat;
+import androidx.fragment.app.Fragment;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.olosh.academy.R;
+import com.olosh.academy.data.AppSettings;
+import com.olosh.academy.data.Progress;
+
+import java.util.Locale;
+
+public class ProfileFragment extends Fragment {
+
+    private Progress progress;
+    private AppSettings settings;
+    private MaterialButtonToggleGroup goalGroup;
+    private MaterialButtonToggleGroup langGroup;
+    private SwitchMaterial darkSwitch;
+    private TextView tvStats;
+    /** True while the UI is being set from code, so listeners do not write settings back. */
+    private boolean updatingUi;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_profile, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        progress = new Progress(requireContext());
+        settings = new AppSettings(requireContext());
+
+        goalGroup = view.findViewById(R.id.toggle_goal);
+        langGroup = view.findViewById(R.id.toggle_lang);
+        darkSwitch = view.findViewById(R.id.switch_dark);
+        tvStats = view.findViewById(R.id.tv_stats);
+        MaterialButton btnReset = view.findViewById(R.id.btn_reset);
+
+        goalGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (updatingUi || !isChecked) {
+                return;
+            }
+            progress.setDailyGoalMinutes(goalForButton(checkedId));
+            refreshStats();
+        });
+
+        langGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (updatingUi || !isChecked) {
+                return;
+            }
+            String tag = checkedId == R.id.btn_lang_bn ? "bn" : "en";
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag));
+        });
+
+        darkSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
+            if (updatingUi) {
+                return;
+            }
+            settings.setNightMode(checked ? AppCompatDelegate.MODE_NIGHT_YES
+                    : AppCompatDelegate.MODE_NIGHT_NO);
+        });
+
+        btnReset.setOnClickListener(v -> confirmReset());
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        updateUi();
+    }
+
+    private void updateUi() {
+        updatingUi = true;
+        goalGroup.check(buttonForGoal(progress.getDailyGoalMinutes()));
+        langGroup.check(isBengali() ? R.id.btn_lang_bn : R.id.btn_lang_en);
+        darkSwitch.setChecked(isNightActive());
+        updatingUi = false;
+        refreshStats();
+    }
+
+    private void refreshStats() {
+        tvStats.setText(getString(R.string.profile_stats,
+                progress.getWeekMinutes(),
+                progress.getCompletedCategories().size(),
+                progress.getStreak()));
+    }
+
+    private void confirmReset() {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setMessage(R.string.profile_reset_confirm)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_yes_reset, (dialog, which) -> {
+                    progress.resetAll();
+                    updateUi();
+                    Toast.makeText(requireContext(), R.string.profile_reset_done, Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    private int goalForButton(int buttonId) {
+        if (buttonId == R.id.btn_goal_60) return 60;
+        if (buttonId == R.id.btn_goal_90) return 90;
+        if (buttonId == R.id.btn_goal_150) return 150;
+        return 120;
+    }
+
+    private int buttonForGoal(int minutes) {
+        if (minutes == 60) return R.id.btn_goal_60;
+        if (minutes == 90) return R.id.btn_goal_90;
+        if (minutes == 150) return R.id.btn_goal_150;
+        return R.id.btn_goal_120;
+    }
+
+    private boolean isBengali() {
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        return "bn".equals(locale.getLanguage());
+    }
+
+    private boolean isNightActive() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/QuizActivity.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
+import com.olosh.academy.R;
+import com.olosh.academy.data.Category;
+import com.olosh.academy.data.ContentRepository;
+import com.olosh.academy.data.Progress;
+import com.olosh.academy.data.Question;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Runs a lesson, the daily exam, or the wrong-answer review.
+ * Lessons are marked complete only after every question has been answered.
+ */
+public class QuizActivity extends AppCompatActivity {
+
+    public static final String EXTRA_MODE = "mode";
+    public static final String EXTRA_CATEGORY = "category";
+    public static final String EXTRA_EXAM_COUNT = "exam_count";
+
+    private static final String MODE_LESSON = "lesson";
+    private static final String MODE_EXAM = "exam";
+    private static final String MODE_REVIEW = "review";
+    private static final double NEGATIVE_MARK = 0.25;
+
+    public static void startLesson(Context context, String categoryId) {
+        context.startActivity(new Intent(context, QuizActivity.class)
+                .putExtra(EXTRA_MODE, MODE_LESSON)
+                .putExtra(EXTRA_CATEGORY, categoryId));
+    }
+
+    public static void startExam(Context context, int count) {
+        context.startActivity(new Intent(context, QuizActivity.class)
+                .putExtra(EXTRA_MODE, MODE_EXAM)
+                .putExtra(EXTRA_EXAM_COUNT, count));
+    }
+
+    public static void startReview(Context context) {
+        context.startActivity(new Intent(context, QuizActivity.class)
+                .putExtra(EXTRA_MODE, MODE_REVIEW));
+    }
+
+    private Progress progress;
+    private String mode;
+    private String categoryId;
+    private List<Question> questions = new ArrayList<>();
+    private final List<RadioButton> radios = new ArrayList<>();
+    private int index;
+    private int correct;
+    private int wrong;
+    private int selected = -1;
+    private boolean answered;
+    private long startedAt;
+
+    private MaterialToolbar toolbar;
+    private TextView tvProgress;
+    private TextView tvQuestion;
+    private TextView tvFeedback;
+    private TextView tvResult;
+    private RadioGroup radioGroup;
+    private View resultPanel;
+    private MaterialButton btnAction;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_quiz);
+
+        toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
+
+        tvProgress = findViewById(R.id.tv_progress);
+        tvQuestion = findViewById(R.id.tv_question);
+        tvFeedback = findViewById(R.id.tv_feedback);
+        tvResult = findViewById(R.id.tv_result);
+        radioGroup = findViewById(R.id.radio_group);
+        resultPanel = findViewById(R.id.result_panel);
+        btnAction = findViewById(R.id.btn_action);
+        MaterialButton btnDone = findViewById(R.id.btn_done);
+
+        progress = new Progress(this);
+        mode = getIntent().getStringExtra(EXTRA_MODE);
+        if (mode == null) {
+            mode = MODE_LESSON;
+        }
+        categoryId = getIntent().getStringExtra(EXTRA_CATEGORY);
+
+        questions = loadQuestions();
+        if (questions.isEmpty()) {
+            Toast.makeText(this, R.string.quiz_no_questions, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+
+        toolbar.setTitle(titleForMode());
+        startedAt = SystemClock.elapsedRealtime();
+
+        radioGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            selected = -1;
+            for (int i = 0; i < radios.size(); i++) {
+                if (radios.get(i).getId() == checkedId) {
+                    selected = i;
+                    break;
+                }
+            }
+        });
+        btnAction.setOnClickListener(v -> onActionClicked());
+        btnDone.setOnClickListener(v -> finish());
+
+        showQuestion();
+    }
+
+    private List<Question> loadQuestions() {
+        if (MODE_EXAM.equals(mode)) {
+            int count = getIntent().getIntExtra(EXTRA_EXAM_COUNT, ContentRepository.DAILY_EXAM_SIZE);
+            return ContentRepository.getDailyExam(count);
+        }
+        if (MODE_REVIEW.equals(mode)) {
+            return ContentRepository.findQuestions(progress.getWrongQuestionIds());
+        }
+        return ContentRepository.getQuestions(categoryId);
+    }
+
+    private String titleForMode() {
+        if (MODE_EXAM.equals(mode)) {
+            return getString(R.string.exam_title);
+        }
+        if (MODE_REVIEW.equals(mode)) {
+            return getString(R.string.review_title);
+        }
+        Category category = ContentRepository.findCategory(categoryId);
+        return category == null ? getString(R.string.app_name) : getString(category.nameRes);
+    }
+
+    private void showQuestion() {
+        Question q = questions.get(index);
+        tvProgress.setText(getString(R.string.quiz_question_progress, index + 1, questions.size()));
+        tvQuestion.setText(q.text);
+        tvFeedback.setVisibility(View.GONE);
+
+        radioGroup.removeAllViews();
+        radios.clear();
+        selected = -1;
+        answered = false;
+
+        int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+        for (String option : q.options) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(option);
+            rb.setTextSize(16);
+            rb.setPadding(pad, pad, pad, pad);
+            radioGroup.addView(rb, new RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            radios.add(rb);
+        }
+        btnAction.setText(R.string.quiz_check);
+    }
+
+    private void onActionClicked() {
+        if (answered) {
+            goToNext();
+            return;
+        }
+        if (selected < 0) {
+            Toast.makeText(this, R.string.quiz_select_answer, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Question q = questions.get(index);
+        answered = true;
+        for (RadioButton rb : radios) {
+            rb.setEnabled(false);
+        }
+
+        String explanation = getString(R.string.quiz_explanation, q.explanation);
+        if (selected == q.correctIndex) {
+            correct++;
+            progress.removeWrongQuestion(q.id);
+            tvFeedback.setText(getString(R.string.quiz_correct) + "\n" + explanation);
+        } else {
+            wrong++;
+            progress.addWrongQuestion(q.id);
+            tvFeedback.setText(getString(R.string.quiz_wrong, q.options[q.correctIndex])
+                    + "\n" + explanation);
+        }
+        tvFeedback.setVisibility(View.VISIBLE);
+        btnAction.setText(index + 1 < questions.size() ? R.string.quiz_next : R.string.quiz_finish);
+    }
+
+    private void goToNext() {
+        if (index + 1 < questions.size()) {
+            index++;
+            showQuestion();
+        } else {
+            finishQuiz();
+        }
+    }
+
+    private void finishQuiz() {
+        int minutes = Math.max(1, Math.round((SystemClock.elapsedRealtime() - startedAt) / 60000f));
+        progress.addStudyMinutes(minutes);
+
+        boolean exam = MODE_EXAM.equals(mode);
+        double score = exam ? correct - wrong * NEGATIVE_MARK : correct;
+        if (exam) {
+            progress.saveExamResult(new Progress.ExamResult(
+                    LocalDate.now(), score, questions.size(), correct, wrong));
+        }
+
+        String result = getString(R.string.quiz_result, score, questions.size(), correct, wrong, minutes);
+        if (MODE_LESSON.equals(mode)) {
+            progress.markCategoryCompleted(categoryId);
+            result += "\n" + getString(R.string.quiz_lesson_saved);
+        }
+        tvResult.setText(result);
+
+        tvProgress.setVisibility(View.GONE);
+        tvQuestion.setVisibility(View.GONE);
+        radioGroup.setVisibility(View.GONE);
+        tvFeedback.setVisibility(View.GONE);
+        btnAction.setVisibility(View.GONE);
+        resultPanel.setVisibility(View.VISIBLE);
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/RewardsFragment.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+
+import com.olosh.academy.R;
+import com.olosh.academy.data.Progress;
+
+import java.time.LocalDate;
+
+public class RewardsFragment extends Fragment {
+
+    private static final int[] BADGE_LABELS = {
+            R.string.badge_first_lesson,
+            R.string.badge_five_lessons,
+            R.string.badge_goal_today,
+            R.string.badge_streak3,
+            R.string.badge_streak7,
+            R.string.badge_exam
+    };
+
+    private Progress progress;
+    private TextView tvMessage;
+    private LinearLayout badgeList;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_rewards, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        progress = new Progress(requireContext());
+        tvMessage = view.findViewById(R.id.tv_message);
+        badgeList = view.findViewById(R.id.badge_list);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    private void refresh() {
+        String[] messages = getResources().getStringArray(R.array.motivation_messages);
+        tvMessage.setText(messages[LocalDate.now().getDayOfYear() % messages.length]);
+
+        int completed = progress.getCompletedCategories().size();
+        int streak = progress.getStreak();
+        boolean goalMet = progress.getTodayMinutes() >= progress.getDailyGoalMinutes();
+        boolean[] unlocked = {
+                completed >= 1,
+                completed >= 5,
+                goalMet,
+                streak >= 3,
+                streak >= 7,
+                progress.hasTakenExam()
+        };
+
+        badgeList.removeAllViews();
+        int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+        for (int i = 0; i < BADGE_LABELS.length; i++) {
+            TextView row = new TextView(requireContext());
+            row.setText((unlocked[i] ? "✓  " : "🔒  ") + getString(BADGE_LABELS[i]));
+            row.setTextSize(16);
+            row.setPadding(0, pad, 0, pad);
+            row.setAlpha(unlocked[i] ? 1f : 0.55f);
+            badgeList.addView(row);
+        }
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/StudyFragment.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.olosh.academy.R;
+import com.olosh.academy.data.Category;
+import com.olosh.academy.data.ContentRepository;
+import com.olosh.academy.data.Progress;
+
+public class StudyFragment extends Fragment {
+
+    private Progress progress;
+    private CategoryAdapter adapter;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_study, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        progress = new Progress(requireContext());
+        RecyclerView recycler = view.findViewById(R.id.recycler_categories);
+        recycler.setLayoutManager(new LinearLayoutManager(requireContext()));
+        adapter = new CategoryAdapter(ContentRepository.getCategories(), this::onCategoryClicked);
+        recycler.setAdapter(adapter);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        adapter.setCompleted(progress.getCompletedCategories());
+    }
+
+    private void onCategoryClicked(Category category) {
+        if (ContentRepository.getQuestions(category.id).isEmpty()) {
+            Toast.makeText(requireContext(), R.string.study_coming_soon, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        QuizActivity.startLesson(requireContext(), category.id);
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/java/com/olosh/academy/ui/VoiceTeacherActivity.java
+##################################################################
+----- BEGIN -----
+package com.olosh.academy.ui;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import android.view.View;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.olosh.academy.R;
+import com.olosh.academy.data.VoiceQuestions;
+import com.olosh.academy.data.VoiceQuestions.VoiceQuestion;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Voice teacher: speaks a question with TextToSpeech, listens with SpeechRecognizer,
+ * checks the answer by keyword and explains it aloud.
+ */
+public class VoiceTeacherActivity extends AppCompatActivity {
+
+    private static final String UTT_QUESTION = "question";
+    private static final String UTT_FEEDBACK = "feedback";
+    private static final float MIN_RATE = 0.6f;
+    private static final float RATE_STEP = 0.1f;
+    private static final int DEFAULT_SPEED_STEP = 4;
+
+    private final ActivityResultLauncher<String> permissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    startListening();
+                } else {
+                    tvStatus.setText(R.string.voice_permission_denied);
+                }
+            });
+
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private SpeechRecognizer recognizer;
+    private String language = VoiceQuestions.LANG_ENGLISH;
+    private List<VoiceQuestion> questions = new ArrayList<>();
+    private int index;
+
+    private MaterialButtonToggleGroup teacherGroup;
+    private ScrollView scrollTranscript;
+    private TextView tvTranscript;
+    private TextView tvStatus;
+    private SeekBar seekSpeed;
+    private MaterialButton btnMic;
+    private MaterialButton btnRepeat;
+    private MaterialButton btnStop;
+    private MaterialButton btnNext;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_voice_teacher);
+
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
+
+        teacherGroup = findViewById(R.id.toggle_teacher);
+        scrollTranscript = findViewById(R.id.scroll_transcript);
+        tvTranscript = findViewById(R.id.tv_transcript);
+        tvStatus = findViewById(R.id.tv_status);
+        seekSpeed = findViewById(R.id.seek_speed);
+        btnMic = findViewById(R.id.btn_mic);
+        btnRepeat = findViewById(R.id.btn_repeat);
+        btnStop = findViewById(R.id.btn_stop);
+        btnNext = findViewById(R.id.btn_next);
+
+        seekSpeed.setMax(8);
+        seekSpeed.setProgress(DEFAULT_SPEED_STEP);
+        seekSpeed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (ttsReady) {
+                    tts.setSpeechRate(currentRate());
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+
+        teacherGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked || !ttsReady) {
+                return;
+            }
+            language = checkedId == R.id.btn_teacher_bn
+                    ? VoiceQuestions.LANG_BANGLA
+                    : VoiceQuestions.LANG_ENGLISH;
+            startSession();
+        });
+
+        btnMic.setOnClickListener(v -> onMicClicked());
+        btnRepeat.setOnClickListener(v -> askCurrentQuestion());
+        btnStop.setOnClickListener(v -> stopEverything());
+        btnNext.setOnClickListener(v -> {
+            if (!questions.isEmpty()) {
+                index = (index + 1) % questions.size();
+                askCurrentQuestion();
+            }
+        });
+
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            btnMic.setEnabled(false);
+            tvStatus.setText(R.string.voice_no_recognizer);
+        } else {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new AnswerListener());
+        }
+
+        tts = new TextToSpeech(this, this::onTtsInit);
+        teacherGroup.check(R.id.btn_teacher_en);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        stopEverything();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
+        if (recognizer != null) {
+            recognizer.destroy();
+        }
+        super.onDestroy();
+    }
+
+    // ----- Text-to-speech -----
+
+    private void onTtsInit(int status) {
+        if (status != TextToSpeech.SUCCESS) {
+            tvStatus.setText(R.string.voice_tts_unavailable);
+            return;
+        }
+        ttsReady = true;
+        tts.setSpeechRate(currentRate());
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override
+            public void onStart(String utteranceId) {
+            }
+
+            @Override
+            public void onDone(String utteranceId) {
+                runOnUiThread(() -> onSpeechFinished(utteranceId));
+            }
+
+            @Override
+            public void onError(String utteranceId) {
+                runOnUiThread(() -> onSpeechFinished(utteranceId));
+            }
+        });
+        startSession();
+    }
+
+    private void applyLanguageToTts() {
+        Locale locale = VoiceQuestions.LANG_BANGLA.equals(language)
+                ? new Locale("bn", "BD")
+                : Locale.US;
+        int result = tts.setLanguage(locale);
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tvStatus.setText(R.string.voice_language_missing);
+            return;
+        }
+        pickMaleVoice(locale);
+    }
+
+    /**
+     * Android does not expose a voice's gender. This picks a voice whose name contains
+     * "male" (not "female"), preferring the exact country. If none matches, the default voice is used.
+     */
+    private void pickMaleVoice(Locale locale) {
+        Set<Voice> voices = tts.getVoices();
+        if (voices == null) {
+            return;
+        }
+        Voice best = null;
+        int bestScore = -1;
+        for (Voice voice : voices) {
+            if (voice.getLocale() == null || voice.isNetworkConnectionRequired()) {
+                continue;
+            }
+            if (!voice.getLocale().getLanguage().equals(locale.getLanguage())) {
+                continue;
+            }
+            String name = voice.getName().toLowerCase(Locale.ROOT);
+            int score = 0;
+            if (voice.getLocale().getCountry().equals(locale.getCountry())) score += 2;
+            if (name.contains("male") && !name.contains("female")) score += 1;
+            if (score > bestScore) {
+                bestScore = score;
+                best = voice;
+            }
+        }
+        if (best != null) {
+            tts.setVoice(best);
+        }
+    }
+
+    private float currentRate() {
+        return MIN_RATE + seekSpeed.getProgress() * RATE_STEP;
+    }
+
+    private void speak(String text, String utteranceId) {
+        if (ttsReady) {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+        }
+    }
+
+    private void onSpeechFinished(String utteranceId) {
+        if (UTT_QUESTION.equals(utteranceId) || UTT_FEEDBACK.equals(utteranceId)) {
+            tvStatus.setText(R.string.voice_status_ready);
+            setMicEnabled(recognizer != null);
+            btnNext.setEnabled(true);
+        }
+    }
+
+    // ----- Session flow -----
+
+    private void startSession() {
+        applyLanguageToTts();
+        questions = VoiceQuestions.forLanguage(language);
+        index = 0;
+        tvTranscript.setText("");
+        askCurrentQuestion();
+    }
+
+    private void askCurrentQuestion() {
+        if (questions.isEmpty()) {
+            return;
+        }
+        VoiceQuestion q = questions.get(index);
+        appendLine(getString(R.string.voice_label_teacher) + ": " + q.text);
+        tvStatus.setText(R.string.voice_status_speaking);
+        setMicEnabled(false);
+        btnNext.setEnabled(false);
+        speak(q.text, UTT_QUESTION);
+    }
+
+    private void stopEverything() {
+        if (tts != null) {
+            tts.stop();
+        }
+        if (recognizer != null) {
+            recognizer.cancel();
+        }
+        tvStatus.setText(R.string.voice_status_ready);
+        setMicEnabled(recognizer != null);
+    }
+
+    // ----- Speech recognition -----
+
+    private void onMicClicked() {
+        if (recognizer == null) {
+            return;
+        }
+        if (tts != null) {
+            tts.stop();
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            startListening();
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+        }
+    }
+
+    private void startListening() {
+        android.content.Intent intent = new android.content.Intent(
+                RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
+                VoiceQuestions.LANG_BANGLA.equals(language) ? "bn-BD" : "en-US");
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+
+        tvStatus.setText(R.string.voice_status_listening);
+        setMicEnabled(false);
+        recognizer.startListening(intent);
+    }
+
+    private void setMicEnabled(boolean enabled) {
+        btnMic.setEnabled(enabled && recognizer != null);
+    }
+
+    private void handleAnswer(String spoken) {
+        if (questions.isEmpty()) {
+            return;
+        }
+        VoiceQuestion q = questions.get(index);
+        appendLine(getString(R.string.voice_label_you) + ": " + spoken);
+
+        String feedback;
+        if (VoiceQuestions.isCorrect(q, spoken)) {
+            feedback = getString(R.string.voice_feedback_correct) + " " + q.explanation;
+        } else {
+            feedback = getString(R.string.voice_feedback_wrong, q.modelAnswer) + " " + q.explanation;
+        }
+        appendLine(getString(R.string.voice_label_teacher) + ": " + feedback);
+        tvStatus.setText(R.string.voice_status_speaking);
+        speak(feedback, UTT_FEEDBACK);
+    }
+
+    private void appendLine(String line) {
+        tvTranscript.append(line + "\n\n");
+        scrollTranscript.post(() -> scrollTranscript.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private class AnswerListener implements RecognitionListener {
+        @Override
+        public void onReadyForSpeech(Bundle params) {
+        }
+
+        @Override
+        public void onBeginningOfSpeech() {
+        }
+
+        @Override
+        public void onRmsChanged(float rmsdB) {
+        }
+
+        @Override
+        public void onBufferReceived(byte[] buffer) {
+        }
+
+        @Override
+        public void onEndOfSpeech() {
+        }
+
+        @Override
+        public void onError(int error) {
+            switch (error) {
+                case SpeechRecognizer.ERROR_NO_MATCH:
+                case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                    tvStatus.setText(R.string.voice_error_no_match);
+                    break;
+                case SpeechRecognizer.ERROR_NETWORK:
+                case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+                    tvStatus.setText(R.string.voice_error_network);
+                    break;
+                case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                    tvStatus.setText(R.string.voice_permission_denied);
+                    break;
+                default:
+                    tvStatus.setText(R.string.voice_error_generic);
+                    break;
+            }
+            setMicEnabled(true);
+            btnNext.setEnabled(true);
+        }
+
+        @Override
+        public void onResults(Bundle results) {
+            ArrayList<String> matches = results.getStringArrayList(
+                    SpeechRecognizer.RESULTS_RECOGNITION);
+            if (matches == null || matches.isEmpty()) {
+                tvStatus.setText(R.string.voice_error_no_match);
+                setMicEnabled(true);
+                return;
+            }
+            handleAnswer(matches.get(0));
+        }
+
+        @Override
+        public void onPartialResults(Bundle partialResults) {
+        }
+
+        @Override
+        public void onEvent(int eventType, Bundle params) {
+        }
+    }
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/drawable/ic_arrow_back.xml
+##################################################################
+----- BEGIN -----
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z" />
+</vector>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/drawable/ic_launcher_foreground.xml
+##################################################################
+----- BEGIN -----
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28 L62,46 L81,48 L67,61 L71,80 L54,70 L37,80 L41,61 L27,48 L46,46 Z" />
+</vector>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/drawable/nav_exam.xml
+##################################################################
+----- BEGIN -----
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M3,3h18v18H3z M5,5v14h14V5z M10.6,15.4l-3.3,-3.3 1.1,-1.1 2.2,2.2 4.8,-4.8 1.1,1.1z" />
+</vector>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/drawable/nav_home.xml
+##################################################################
+----- BEGIN -----
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z" />
+</vector>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/drawable/nav_profile.xml
+##################################################################
+----- BEGIN -----
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zm0,2c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z" />
+</vector>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/drawable/nav_rewards.xml
+##################################################################
+----- BEGIN -----
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z" />
+</vector>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/drawable/nav_study.xml
+##################################################################
+----- BEGIN -----
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M5,3h14v18H5z M7,6v1.5h10V6z M7,9v1.5h10V9z M7,12v1.5h7V12z" />
+</vector>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/activity_main.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/fragment_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottom_nav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/bottom_nav_menu" />
+
+</LinearLayout>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/activity_quiz.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:navigationIcon="@drawable/ic_arrow_back" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:id="@+id/tv_progress"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceLabelLarge" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                app:cardBackgroundColor="@color/softblue"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:contentPadding="20dp">
+
+                <TextView
+                    android:id="@+id/tv_question"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceTitleLarge" />
+            </com.google.android.material.card.MaterialCardView>
+
+            <RadioGroup
+                android:id="@+id/radio_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/tv_feedback"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/result_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@color/mint"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:contentPadding="20dp">
+
+                    <TextView
+                        android:id="@+id/tv_result"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="?attr/textAppearanceTitleMedium" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_done"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/quiz_done" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_action"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="20dp"
+        android:text="@string/quiz_check" />
+
+</LinearLayout>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/activity_voice_teacher.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:title="@string/voice_title"
+        app:navigationIcon="@drawable/ic_arrow_back" />
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/toggle_teacher"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="12dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_teacher_en"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/voice_teacher_en" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_teacher_bn"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/voice_teacher_bn" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <ScrollView
+        android:id="@+id/scroll_transcript"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/tv_transcript"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceBodyLarge" />
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/tv_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:textAppearance="?attr/textAppearanceLabelLarge" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/voice_speed"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+
+        <SeekBar
+            android:id="@+id/seek_speed"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="@string/voice_pause_note"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_repeat"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/voice_btn_repeat" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_stop"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="@string/voice_btn_stop" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_mic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/voice_btn_answer" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_next"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:enabled="false"
+            android:text="@string/voice_btn_next" />
+    </LinearLayout>
+</LinearLayout>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/fragment_exam.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:text="@string/exam_title"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/softblue"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/exam_rules"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <TextView
+                    android:id="@+id/tv_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <SeekBar
+                    android:id="@+id/seek_count"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_start"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/exam_start" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_review"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="@color/mint"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/exam_history_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <TextView
+                    android:id="@+id/tv_history"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</ScrollView>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/fragment_home.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/tv_greeting"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/home_greeting"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+        <TextView
+            android:id="@+id/tv_streak"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/lavender"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_goal_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <TextView
+                    android:id="@+id/tv_goal_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/goal_progress"
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginTop="12dp"
+                    app:trackCornerRadius="6dp"
+                    app:trackThickness="12dp" />
+
+                <TextView
+                    android:id="@+id/tv_week"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/mint"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_continue_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <TextView
+                    android:id="@+id/tv_continue_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_continue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/home_continue_btn" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/blush"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_challenge_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/home_challenge_desc"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_challenge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/home_challenge_btn" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:id="@+id/tv_completed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/softblue"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/home_voice_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/home_voice_desc"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_voice"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/home_voice_btn" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/home_coming_soon"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+    </LinearLayout>
+</ScrollView>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/fragment_profile.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:text="@string/profile_title"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/lavender"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/profile_goal_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/toggle_goal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_goal_60"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="60" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_goal_90"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="90" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_goal_120"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="120" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_goal_150"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="150" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/mint"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/profile_language"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/toggle_lang"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_lang_en"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="English" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_lang_bn"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="বাংলা" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switch_dark"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/profile_dark_mode" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/blush"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <TextView
+                android:id="@+id/tv_stats"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceBodyLarge" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_reset"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:text="@string/profile_reset" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/profile_voice_note"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+    </LinearLayout>
+</ScrollView>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/fragment_rewards.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:text="@string/rewards_title"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="@color/blush"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/rewards_reminder_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <TextView
+                    android:id="@+id/tv_message"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="@color/lavender"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:contentPadding="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/rewards_milestones_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <LinearLayout
+                    android:id="@+id/badge_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</ScrollView>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/fragment_study.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:text="@string/study_title"
+        android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recycler_categories"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/layout/item_category.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="12dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
+    app:cardBackgroundColor="@color/lavender"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/cat_icon"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:textSize="26sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/cat_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+            <TextView
+                android:id="@+id/cat_sub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceBodySmall" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/cat_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceLabelLarge" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/menu/bottom_nav_menu.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_home"
+        android:icon="@drawable/nav_home"
+        android:title="@string/nav_home" />
+    <item
+        android:id="@+id/nav_study"
+        android:icon="@drawable/nav_study"
+        android:title="@string/nav_study" />
+    <item
+        android:id="@+id/nav_exam"
+        android:icon="@drawable/nav_exam"
+        android:title="@string/nav_exam" />
+    <item
+        android:id="@+id/nav_rewards"
+        android:icon="@drawable/nav_rewards"
+        android:title="@string/nav_rewards" />
+    <item
+        android:id="@+id/nav_profile"
+        android:icon="@drawable/nav_profile"
+        android:title="@string/nav_profile" />
+</menu>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/values-bn/strings.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">অলস একাডেমি</string>
+
+    <string name="nav_home">হোম</string>
+    <string name="nav_study">পড়াশোনা</string>
+    <string name="nav_exam">দৈনিক পরীক্ষা</string>
+    <string name="nav_rewards">পুরস্কার</string>
+    <string name="nav_profile">প্রোফাইল</string>
+
+    <string name="home_greeting">স্বাগতম, শিক্ষার্থী</string>
+    <string name="home_goal_title">দৈনিক পড়ার লক্ষ্য</string>
+    <string name="home_goal_format">আজ: %1$d / %2$d মিনিট</string>
+    <string name="home_week">এই সপ্তাহে: %1$d মিনিট</string>
+    <string name="home_streak">ধারাবাহিকতা: %1$d দিন</string>
+    <string name="home_continue_title">পড়া চালিয়ে যাও</string>
+    <string name="home_continue_btn">চালিয়ে যাও</string>
+    <string name="home_all_done">সব পাঠ শেষ হয়েছে। দারুণ কাজ!</string>
+    <string name="home_challenge_title">আজকের চ্যালেঞ্জ</string>
+    <string name="home_challenge_desc">সব বিষয় থেকে মিশ্র প্রশ্ন। ভুল উত্তরে নম্বর কাটা যাবে।</string>
+    <string name="home_challenge_btn">চ্যালেঞ্জ শুরু করো</string>
+    <string name="home_completed">সম্পন্ন পাঠ: %1$d</string>
+    <string name="home_coming_soon">ভয়েস শিক্ষক, দৈনিক সংবাদ ও আসন্ন পরীক্ষার তারিখ পরবর্তী আপডেটে যুক্ত হবে।</string>
+
+    <string name="study_title">পড়াশোনা</string>
+    <string name="study_coming_soon">শীঘ্রই আসছে</string>
+    <string name="study_questions">%1$d টি প্রশ্ন</string>
+    <string name="study_done">সম্পন্ন</string>
+    <string name="study_not_started">শুরু হয়নি</string>
+
+    <string name="cat_bcs_prelim">বিসিএস প্রিলিমিনারি</string>
+    <string name="cat_bank_job">ব্যাংক জব প্রস্তুতি</string>
+    <string name="cat_bd_affairs">বাংলাদেশ বিষয়াবলি</string>
+    <string name="cat_intl_affairs">আন্তর্জাতিক বিষয়াবলি</string>
+    <string name="cat_gk">সাধারণ জ্ঞান</string>
+    <string name="cat_bd_constitution">বাংলাদেশের সংবিধান</string>
+    <string name="cat_english">ইংরেজি ভাষা</string>
+    <string name="cat_bangla">বাংলা ভাষা</string>
+    <string name="cat_math">গণিত</string>
+    <string name="cat_ict">আইসিটি ও কম্পিউটার</string>
+    <string name="cat_science">বিজ্ঞান ও প্রযুক্তি</string>
+    <string name="cat_viva">ভাইভা প্রস্তুতি</string>
+    <string name="cat_current">সমসাময়িক বিষয়</string>
+
+    <string name="quiz_question_progress">প্রশ্ন %1$d / %2$d</string>
+    <string name="quiz_check">উত্তর যাচাই করো</string>
+    <string name="quiz_next">পরবর্তী</string>
+    <string name="quiz_finish">শেষ করো</string>
+    <string name="quiz_done">সম্পন্ন</string>
+    <string name="quiz_select_answer">আগে একটি উত্তর বেছে নাও।</string>
+    <string name="quiz_correct">সঠিক! দারুণ।</string>
+    <string name="quiz_wrong">ভুল হয়েছে। সঠিক উত্তর: %1$s</string>
+    <string name="quiz_explanation">ব্যাখ্যা: %1$s</string>
+    <string name="quiz_no_questions">এখনো কোনো প্রশ্ন নেই।</string>
+    <string name="quiz_result">স্কোর: %1$.2f / %2$d\nসঠিক: %3$d   ভুল: %4$d\nসময় লেগেছে: %5$d মিনিট</string>
+    <string name="quiz_lesson_saved">পাঠ সম্পন্ন হয়েছে এবং সংরক্ষিত হয়েছে।</string>
+    <string name="quiz_review_empty">ভুল উত্তরের খাতা এখন খালি।</string>
+    <string name="exam_title">দৈনিক পরীক্ষা</string>
+    <string name="review_title">ভুল উত্তরের খাতা</string>
+
+    <string name="exam_rules">প্রতিটি সঠিক উত্তরে ১ নম্বর। প্রতিটি ভুল উত্তরে ০.২৫ নম্বর কাটা যাবে।</string>
+    <string name="exam_count_label">এই পরীক্ষায় প্রশ্ন: %1$d টি</string>
+    <string name="exam_start">পরীক্ষা শুরু করো</string>
+    <string name="exam_review_btn">ভুল উত্তর অনুশীলন করো (%1$d)</string>
+    <string name="exam_history_title">সাম্প্রতিক ফল</string>
+    <string name="exam_history_empty">এখনো কোনো পরীক্ষা দেওয়া হয়নি।</string>
+    <string name="exam_history_item">%1$s: %2$.2f / %3$d</string>
+
+    <string name="rewards_title">পুরস্কার</string>
+    <string name="rewards_reminder_title">আজকের অনুস্মারক</string>
+    <string name="rewards_milestones_title">অর্জনসমূহ</string>
+    <string name="badge_first_lesson">প্রথম পদক্ষেপ: একটি পাঠ শেষ করো</string>
+    <string name="badge_five_lessons">স্থির মনোবল: পাঁচটি পাঠ শেষ করো</string>
+    <string name="badge_goal_today">লক্ষ্যপূরণ: আজকের পড়ার লক্ষ্য পূরণ করো</string>
+    <string name="badge_streak3">ধারাবাহিকতা: টানা তিন দিন পড়ো</string>
+    <string name="badge_streak7">শৃঙ্খলা: টানা সাত দিন পড়ো</string>
+    <string name="badge_exam">সাহস: প্রথম দৈনিক পরীক্ষা দাও</string>
+
+    <string-array name="motivation_messages">
+        <item>প্রতিদিনের ছোট ছোট পদক্ষেপই শক্ত ভিত্তি গড়ে।</item>
+        <item>নিখুঁত হওয়ার চেয়ে এগিয়ে যাওয়াই গুরুত্বপূর্ণ।</item>
+        <item>ভুল মানেই এমন একটি শিক্ষা, যা এখনো শেখা হয়নি।</item>
+        <item>ধারাবাহিকতা তীব্রতার চেয়ে শক্তিশালী। আজ আবার শুরু করো।</item>
+        <item>যে ভুলটি তুমি পর্যালোচনা করো, সেটি আর ভুল হবে না।</item>
+    </string-array>
+
+    <string name="profile_title">প্রোফাইল</string>
+    <string name="profile_goal_title">দৈনিক লক্ষ্য (মিনিট)</string>
+    <string name="profile_language">ভাষা</string>
+    <string name="profile_dark_mode">ডার্ক মোড</string>
+    <string name="profile_stats">এই সপ্তাহ: %1$d মিনিট\nসম্পন্ন পাঠ: %2$d\nধারাবাহিকতা: %3$d দিন</string>
+    <string name="profile_reset">অগ্রগতি মুছে ফেলো</string>
+    <string name="profile_reset_confirm">এতে এই ডিভাইসের সব অগ্রগতি মুছে যাবে। চালিয়ে যাবে?</string>
+    <string name="profile_reset_done">অগ্রগতি মুছে ফেলা হয়েছে।</string>
+    <string name="profile_voice_note">ভয়েস শিক্ষক, এআই ফিডব্যাক ও সরাসরি সংবাদ পরবর্তী আপডেটে যুক্ত হবে।</string>
+    <string name="common_cancel">বাতিল</string>
+    <string name="common_yes_reset">হ্যাঁ, মুছে ফেলো</string>
+
+    <string name="home_voice_title">শিক্ষকের সাথে কথা বলো</string>
+    <string name="home_voice_desc">শিক্ষক প্রশ্ন জিজ্ঞেস করবেন এবং তোমার উত্তর শুনবেন।</string>
+    <string name="home_voice_btn">কথা বলার অনুশীলন শুরু করো</string>
+
+    <string name="voice_title">শিক্ষকের সাথে কথা বলো</string>
+    <string name="voice_teacher_en">আমেরিকান ইংরেজি কোচ</string>
+    <string name="voice_teacher_bn">বাংলা মেন্টর</string>
+    <string name="voice_label_teacher">শিক্ষক</string>
+    <string name="voice_label_you">তুমি</string>
+    <string name="voice_status_speaking">শিক্ষক বলছেন</string>
+    <string name="voice_status_ready">উত্তর দাও বোতাম চেপে কথা বলো।</string>
+    <string name="voice_status_listening">শুনছি</string>
+    <string name="voice_permission_denied">উত্তর শুনতে মাইক্রোফোনের অনুমতি দরকার। অ্যাপের সেটিংসে অনুমতি দাও।</string>
+    <string name="voice_no_recognizer">এই ডিভাইসে কণ্ঠ শনাক্তকরণ নেই।</string>
+    <string name="voice_tts_unavailable">এই ডিভাইসে টেক্সট-টু-স্পিচ নেই।</string>
+    <string name="voice_language_missing">এই ভাষার ভয়েস ইনস্টল নেই। টেক্সট-টু-স্পিচ সেটিংস থেকে ইনস্টল করো।</string>
+    <string name="voice_error_no_match">কথাটি বুঝতে পারিনি। আবার চেষ্টা করো।</string>
+    <string name="voice_error_network">কণ্ঠ শনাক্তকরণে ইন্টারনেট সংযোগ দরকার।</string>
+    <string name="voice_error_generic">শোনার সময় সমস্যা হয়েছে। আবার চেষ্টা করো।</string>
+    <string name="voice_feedback_correct">সঠিক! দারুণ।</string>
+    <string name="voice_feedback_wrong">ঠিক হয়নি। ভালো উত্তর হবে: %1$s।</string>
+    <string name="voice_btn_answer">উত্তর দাও</string>
+    <string name="voice_btn_repeat">আবার শোনো</string>
+    <string name="voice_btn_stop">থামাও</string>
+    <string name="voice_btn_next">পরের প্রশ্ন</string>
+    <string name="voice_speed">কথা বলার গতি</string>
+    <string name="voice_pause_note">অ্যান্ড্রয়েড ভয়েসে বাক্যের মাঝখানে বিরতি দেওয়া যায় না, তবে থামিয়ে আবার শোনা যায়।</string>
+</resources>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/values-night/colors.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#B8ADFF</color>
+    <color name="cream">#1E1B2E</color>
+    <color name="lavender">#3A3360</color>
+    <color name="mint">#1F3F34</color>
+    <color name="blush">#4A2A36</color>
+    <color name="softblue">#223A52</color>
+</resources>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/values/colors.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#7B6CD9</color>
+    <color name="cream">#FFF8EE</color>
+    <color name="lavender">#E9E4FF</color>
+    <color name="mint">#D9F5E8</color>
+    <color name="blush">#FFE0EA</color>
+    <color name="softblue">#DDEFFF</color>
+    <color name="ic_launcher_background">#7B6CD9</color>
+</resources>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/values/strings.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Olosh Academy</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_study">Study</string>
+    <string name="nav_exam">Daily Exam</string>
+    <string name="nav_rewards">Rewards</string>
+    <string name="nav_profile">Profile</string>
+
+    <string name="home_greeting">Welcome back, learner</string>
+    <string name="home_goal_title">Daily study goal</string>
+    <string name="home_goal_format">Today: %1$d / %2$d min</string>
+    <string name="home_week">This week: %1$d min</string>
+    <string name="home_streak">Streak: %1$d days</string>
+    <string name="home_continue_title">Continue learning</string>
+    <string name="home_continue_btn">Continue</string>
+    <string name="home_all_done">All available lessons are complete. Great work.</string>
+    <string name="home_challenge_title">Daily challenge</string>
+    <string name="home_challenge_desc">A mixed set of questions from every subject. Wrong answers lose marks.</string>
+    <string name="home_challenge_btn">Start challenge</string>
+    <string name="home_completed">Lessons completed: %1$d</string>
+    <string name="home_coming_soon">Voice teachers, daily news and upcoming exam dates will be added in a later update.</string>
+
+    <string name="study_title">Study</string>
+    <string name="study_coming_soon">Content coming soon</string>
+    <string name="study_questions">%1$d questions</string>
+    <string name="study_done">Completed</string>
+    <string name="study_not_started">Not started</string>
+
+    <string name="cat_bcs_prelim">BCS Preliminary</string>
+    <string name="cat_bank_job">Bank Job Preparation</string>
+    <string name="cat_bd_affairs">Bangladesh Affairs</string>
+    <string name="cat_intl_affairs">International Affairs</string>
+    <string name="cat_gk">General Knowledge</string>
+    <string name="cat_bd_constitution">Bangladesh Constitution</string>
+    <string name="cat_english">English Language</string>
+    <string name="cat_bangla">Bangla Language</string>
+    <string name="cat_math">Mathematics</string>
+    <string name="cat_ict">ICT and Computer</string>
+    <string name="cat_science">Science and Technology</string>
+    <string name="cat_viva">Viva Preparation</string>
+    <string name="cat_current">Current Affairs</string>
+
+    <string name="quiz_question_progress">Question %1$d of %2$d</string>
+    <string name="quiz_check">Check answer</string>
+    <string name="quiz_next">Next</string>
+    <string name="quiz_finish">Finish</string>
+    <string name="quiz_done">Done</string>
+    <string name="quiz_select_answer">Please choose an answer first.</string>
+    <string name="quiz_correct">Correct. Well done.</string>
+    <string name="quiz_wrong">Not quite. The correct answer is: %1$s</string>
+    <string name="quiz_explanation">Explanation: %1$s</string>
+    <string name="quiz_no_questions">No questions are available yet.</string>
+    <string name="quiz_result">Score: %1$.2f out of %2$d\nCorrect: %3$d   Wrong: %4$d\nTime spent: %5$d min</string>
+    <string name="quiz_lesson_saved">Lesson completed and saved.</string>
+    <string name="quiz_review_empty">Your wrong-answer notebook is empty.</string>
+    <string name="exam_title">Daily exam</string>
+    <string name="review_title">Wrong-answer notebook</string>
+
+    <string name="exam_rules">Each correct answer gives 1 mark. Each wrong answer loses 0.25 marks.</string>
+    <string name="exam_count_label">Questions in this exam: %1$d</string>
+    <string name="exam_start">Start exam</string>
+    <string name="exam_review_btn">Practise wrong answers (%1$d)</string>
+    <string name="exam_history_title">Recent results</string>
+    <string name="exam_history_empty">No exams taken yet.</string>
+    <string name="exam_history_item">%1$s: %2$.2f / %3$d</string>
+
+    <string name="rewards_title">Rewards</string>
+    <string name="rewards_reminder_title">Today’s reminder</string>
+    <string name="rewards_milestones_title">Milestones</string>
+    <string name="badge_first_lesson">First step: complete one lesson</string>
+    <string name="badge_five_lessons">Steady hand: complete five lessons</string>
+    <string name="badge_goal_today">Goal keeper: reach today’s study goal</string>
+    <string name="badge_streak3">Consistency: study three days in a row</string>
+    <string name="badge_streak7">Discipline: study seven days in a row</string>
+    <string name="badge_exam">Courage: sit your first daily exam</string>
+
+    <string-array name="motivation_messages">
+        <item>Small steps every day build a strong foundation.</item>
+        <item>Progress matters more than perfection.</item>
+        <item>A mistake is only a lesson you have not learned yet.</item>
+        <item>Consistency beats intensity. Show up again today.</item>
+        <item>Every wrong answer you review is one you will not repeat.</item>
+    </string-array>
+
+    <string name="profile_title">Profile</string>
+    <string name="profile_goal_title">Daily target (minutes)</string>
+    <string name="profile_language">Language</string>
+    <string name="profile_dark_mode">Dark mode</string>
+    <string name="profile_stats">This week: %1$d min\nLessons completed: %2$d\nStreak: %3$d days</string>
+    <string name="profile_reset">Reset progress</string>
+    <string name="profile_reset_confirm">This will delete all your progress on this device. Continue?</string>
+    <string name="profile_reset_done">Progress has been reset.</string>
+    <string name="profile_voice_note">Voice teachers, AI feedback and live news will be added in a later update.</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_yes_reset">Yes, reset</string>
+
+    <string name="home_voice_title">Talk with your teacher</string>
+    <string name="home_voice_desc">Your teacher asks questions aloud and listens to your answers.</string>
+    <string name="home_voice_btn">Start speaking practice</string>
+
+    <string name="voice_title">Talk with your teacher</string>
+    <string name="voice_teacher_en">American English Coach</string>
+    <string name="voice_teacher_bn">Bangla Mentor</string>
+    <string name="voice_label_teacher">Teacher</string>
+    <string name="voice_label_you">You</string>
+    <string name="voice_status_speaking">Teacher is speaking</string>
+    <string name="voice_status_ready">Tap Answer and say your reply.</string>
+    <string name="voice_status_listening">Listening</string>
+    <string name="voice_permission_denied">Microphone permission is needed to hear your answers. Please allow it in app settings.</string>
+    <string name="voice_no_recognizer">Speech recognition is not available on this device.</string>
+    <string name="voice_tts_unavailable">Text-to-speech is not available on this device.</string>
+    <string name="voice_language_missing">This voice language is not installed. Install it from Text-to-speech settings.</string>
+    <string name="voice_error_no_match">I did not catch that. Please try again.</string>
+    <string name="voice_error_network">Speech recognition needs an internet connection on this device.</string>
+    <string name="voice_error_generic">Something went wrong while listening. Please try again.</string>
+    <string name="voice_feedback_correct">Correct. Well done.</string>
+    <string name="voice_feedback_wrong">Not quite. A good answer would be: %1$s.</string>
+    <string name="voice_btn_answer">Answer</string>
+    <string name="voice_btn_repeat">Repeat</string>
+    <string name="voice_btn_stop">Stop voice</string>
+    <string name="voice_btn_next">Next question</string>
+    <string name="voice_speed">Speaking speed</string>
+    <string name="voice_pause_note">Android voices can be stopped and repeated, but they cannot be paused mid-sentence.</string>
+</resources>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/app/src/main/res/values/themes.xml
+##################################################################
+----- BEGIN -----
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.OloshAcademy" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">@color/cream</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
+    </style>
+</resources>
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/build.gradle
+##################################################################
+----- BEGIN -----
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/gradle.properties
+##################################################################
+----- BEGIN -----
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/gradle/wrapper/gradle-wrapper.properties
+##################################################################
+----- BEGIN -----
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+
+----- END -----
+
+##################################################################
+FILE: OloshAcademy/settings.gradle
+##################################################################
+----- BEGIN -----
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "OloshAcademy"
+include ':app'
+
+----- END -----
+
