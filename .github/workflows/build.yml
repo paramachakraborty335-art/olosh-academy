@@ -1,0 +1,44 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Rebuild project files from the code file
+        run: |
+          python3 <<'PY'
+          import os
+          with open('OloshAcademy_Project_Code.txt', encoding='utf-8') as f:
+              lines = f.read().split('\n')
+          count = 0
+          i = 0
+          while i < len(lines):
+              if lines[i].startswith('FILE: '):
+                  rel = lines[i][len('FILE: '):].strip().split('/', 1)[1]
+                  j = i
+                  while lines[j].strip() != '----- BEGIN -----':
+                      j += 1
+                  k = j + 1
+                  while lines[k].strip() != '----- END -----':
+                      k += 1
+                  body = lines[j + 1:k]
+                  if body and body[-1] == '':
+                      body = body[:-1]
+                  dest = os.path.join('project', rel)
+                  os.makedirs(os.path.dirname(dest), exist_ok=True)
+                  with open(dest, 'w', encoding='utf-8') as out:
+                      out.write('\n'.join(body) + '\n')
+                  count += 1
+                  i = k + 1
+              else:
+                  i += 1
